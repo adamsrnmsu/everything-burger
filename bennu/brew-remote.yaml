@@ -1,0 +1,72 @@
+name: brew-remote
+kind: bennu
+type: brew-remote
+about: >
+  The CherryMountain Brewery's vendor remote access, which only the full variant
+  has: the WireGuard endpoint the wireguard app configures on dmz-vpn (it listens on
+  UDP 51820; the forward chain that drops by default is the range's own injected
+  nftables file, not the app's) and the Guacamole jump host
+  (its login page answers 200 over TLS). The vendor's workstation reaches the jump
+  host, an address it can only reach through the tunnel, and reaches neither the
+  engineering workstation nor a PLC directly; the jump host reaches the engineering
+  workstation's RDP and SSH and nothing in the plant; the enterprise cannot reach
+  the jump host. Not covered: a vendor session through Guacamole (the range's own
+  SCORCH pipeline drives one, and burger puts its pipeline in that one's place).
+  Written from the range's files: not yet run on a phēnix host.
+routes: [brew-full]
+verify:
+  - vm:
+      host: dmz-vpn
+      run: >-
+        miss=;
+        for l in 51820; do ss -Hlntu "( sport = :$l )" | grep -q . || miss="$miss :$l"; done;
+        nft list chain inet cm_wireguard forward | grep -q 'policy drop' || miss="$miss forward-policy-drop";
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  - vm:
+      host: dmz-vpn
+      run: >-
+        bad=;
+        for t in 10.20.30.12/3389; do
+        err=$(timeout 3 bash -c "exec 3<>/dev/tcp/$t" 2>&1); rc=$?;
+        [ "$rc" -eq 124 ] || printf '%s' "$err" | grep -qiE 'unreachable|no route' || bad="$bad open:$t";
+        done;
+        for t in 10.20.30.13/53; do timeout 5 bash -c "exec 3<>/dev/tcp/$t" 2>/dev/null || bad="$bad shut:$t"; done;
+        [ -z "$bad" ] || { echo "wrong:$bad" >&2; exit 1; }
+  # the login page answering is also the :443 listener the range's SoH expects
+  - vm:
+      host: dmz-jump
+      run: "curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1/"
+      expect: "^200$"
+  - vm:
+      host: dmz-jump
+      run: >-
+        bad=;
+        for t in 10.20.10.12/502 10.20.30.10/1881 10.20.30.12/8443; do
+        err=$(timeout 3 bash -c "exec 3<>/dev/tcp/$t" 2>&1); rc=$?;
+        [ "$rc" -eq 124 ] || printf '%s' "$err" | grep -qiE 'unreachable|no route' || bad="$bad open:$t";
+        done;
+        for t in 10.20.30.12/3389 10.20.30.12/22; do timeout 5 bash -c "exec 3<>/dev/tcp/$t" 2>/dev/null || bad="$bad shut:$t"; done;
+        [ -z "$bad" ] || { echo "wrong:$bad" >&2; exit 1; }
+  # 10.10.20.11 is dmz-jump: private, so the vendor only gets there through the tunnel
+  - vm:
+      host: vendor-ws
+      run: >-
+        bad=;
+        for t in 10.20.30.12/3389 10.20.10.12/502; do
+        err=$(timeout 3 bash -c "exec 3<>/dev/tcp/$t" 2>&1); rc=$?;
+        [ "$rc" -eq 124 ] || printf '%s' "$err" | grep -qiE 'unreachable|no route' || bad="$bad open:$t";
+        done;
+        for t in 10.10.20.11/443; do timeout 5 bash -c "exec 3<>/dev/tcp/$t" 2>/dev/null || bad="$bad shut:$t"; done;
+        [ -z "$bad" ] || { echo "wrong:$bad" >&2; exit 1; }
+  # 203.0.113.10 is inet-traffic, which the enterprise may reach: it shows corp-ws has a
+  # network, so the timeout means something
+  - vm:
+      host: corp-ws
+      run: >-
+        bad=;
+        for t in 10.10.20.11/443; do
+        err=$(timeout 3 bash -c "exec 3<>/dev/tcp/$t" 2>&1); rc=$?;
+        [ "$rc" -eq 124 ] || printf '%s' "$err" | grep -qiE 'unreachable|no route' || bad="$bad open:$t";
+        done;
+        for t in 203.0.113.10/443; do timeout 5 bash -c "exec 3<>/dev/tcp/$t" 2>/dev/null || bad="$bad shut:$t"; done;
+        [ -z "$bad" ] || { echo "wrong:$bad" >&2; exit 1; }

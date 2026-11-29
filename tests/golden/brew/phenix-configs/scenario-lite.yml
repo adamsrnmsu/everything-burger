@@ -1,0 +1,34 @@
+# Stand-in for the CherryMountain Brewery workflow directory (GhostofGoes/brew): the same
+# file layout, topology names, hostnames and images, and none of its configuration.
+apiVersion: phenix.sandia.gov/v2
+kind: Scenario
+metadata:
+  name: cherrymountain-lite
+  annotations: {topology: cherrymountain-lite}
+spec:
+  apps:
+  - name: startup
+  - name: ot-sim
+    metadata: {infrastructure: brewery}
+    hosts:
+    - {hostname: rio-cellar, metadata: {type: fd-server}}
+    - {hostname: rtu-der, metadata: {type: fd-server}}
+  - name: cherrymountain
+    metadata: {variant: lite}
+    hosts:
+    - {hostname: sim-ctl, metadata: {type: sim-ctl}}
+    - {hostname: ews, metadata: {type: ews}}
+  - name: helics
+    metadata: {broker: {root: 'sim-ctl|mgmt'}}
+  - name: ntp
+    metadata: {defaultSource: {hostname: ot-svc, interface: IF0}}
+    hosts:
+    - {hostname: ot-svc, metadata: {server: chronyd}}
+  - name: vrouter
+    fromScenario: cherrymountain-full
+  - name: protonuke
+    hosts:
+    - {hostname: inet-traffic, metadata: {args: -serve -http}}
+    - {hostname: corp-ws, metadata: {args: -http inet-traffic}}
+  - name: soh
+    metadata: {startupDelay: 10m, hostProcesses: {sim-ctl: [helics_broker]}}

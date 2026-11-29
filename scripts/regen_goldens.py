@@ -27,6 +27,7 @@ SITE_ENV = {
     "BURGER_SITE_SCENARIO": str(GOLDEN / "site-scenario.yaml"),
     "BURGER_SITE_PROVIDER": "pp1",
     "BURGER_ARM64_RANGE": str(GOLDEN / "arm64-range"),
+    "BURGER_BREW": str(GOLDEN / "brew"),
 }
 
 

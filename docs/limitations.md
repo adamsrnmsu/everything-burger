@@ -22,6 +22,22 @@
   (stock `bennu.qc2`): the row FAILs naming the load that did not change.
 - The `ssh` switchboard reaches rtu-1 through `mgmt_tap`'s tap on the host, so it
   only works when the phēnix container shares the host's network.
+- The `brew-*` switchboards (the CherryMountain Brewery) have not run on a phēnix host.
+  Their checks are the range's own state-of-health expectations turned into cc
+  commands, so a wrong expectation there is wrong here too. burger does not apply the
+  range's workflow file: no pinned VLAN ids, the experiment and its mirror are on
+  phēnix's default bridge, not the range's own, and only `${BRANCH_NAME}` is filled in
+  ([routes](routes.md#workflow-directory-routes)). The scenario's ntp, vrouter and soh
+  apps are phēnix core: they come from the range's phēnix image, not from the apps
+  under test, and no item checks time sync. burger injects no `miniccc` on these
+  routes; every check relies on the one the range's images carry. The VyOS routers and
+  firewalls have no check of their own (`brew-conduits` tests what they pass and
+  drop), and burger's minirouter interface workaround skips them. The full variant's
+  own SCORCH pipeline (a vendor session, PLC re-upload, Wazuh and Malcolm detections)
+  does not run. `brew-plant` and `brew-conduits` put several things in one command per
+  host, and several hosts can share a command: when it fails on one, each of their rows
+  is `skipped: health failed on one of <hosts>` and the run's status row is the FAIL.
+  The attempt log has the host and what it lacks.
 
 - burger works around these rig, image and upstream problems:
   - On the rig tested, bennu VMs never registered with cc: no `miniccc` binary

@@ -1,0 +1,19 @@
+# Stand-in for the CherryMountain Brewery workflow directory (GhostofGoes/brew): the same
+# file layout, topology names, hostnames and images, and none of its configuration.
+apiVersion: phenix.sandia.gov/v1
+kind: Topology
+metadata: {name: cherrymountain-remote-access}
+spec:
+  nodes:
+  - type: VirtualMachine
+    general: {hostname: dmz-vpn}
+    hardware: {os_type: linux, drives: [{image: cm-wireguard.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: DMZ, address: 10.10.20.10, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: dmz-jump}
+    hardware: {os_type: linux, drives: [{image: cm-guacamole.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: DMZ, address: 10.10.20.11, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: vendor-ws}
+    hardware: {os_type: linux, drives: [{image: cm-desktop.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: VENDOR, address: 198.51.100.10, mask: 24, proto: static, type: ethernet}]}

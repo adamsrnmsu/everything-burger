@@ -1,0 +1,25 @@
+# Stand-in for the CherryMountain Brewery workflow directory (GhostofGoes/brew): the same
+# file layout, topology names, hostnames and images, and none of its configuration.
+apiVersion: phenix.sandia.gov/v1
+kind: Topology
+metadata: {name: cherrymountain-soc}
+spec:
+  nodes:
+  - type: VirtualMachine
+    general: {hostname: wazuh}
+    hardware: {os_type: linux, drives: [{image: cm-wazuh.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: SOC, address: 10.40.10.11, mask: 24, proto: static, type: ethernet}]}
+    injections:
+    - {src: '/phenix/injects/${BRANCH_NAME}/wazuh/ossec.conf', dst: /etc/cherrymountain/ossec.conf}
+  - type: VirtualMachine
+    general: {hostname: malcolm}
+    hardware: {os_type: linux, drives: [{image: cm-malcolm.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: SOC, address: 10.40.10.10, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: soc-analyst}
+    hardware: {os_type: linux, drives: [{image: cm-desktop.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: SOC, address: 10.40.10.12, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: soc-purple}
+    hardware: {os_type: linux, drives: [{image: kali-purple.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: SOC, address: 10.40.10.13, mask: 24, proto: static, type: ethernet}]}

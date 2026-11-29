@@ -1,0 +1,45 @@
+name: brew-soc
+kind: bennu
+type: brew-soc
+about: >
+  The CherryMountain Brewery's SOC, which only the full variant has: Wazuh (its
+  dashboard, agent enrollment and events, syslog, API and indexer listen, and the
+  range's cm-wazuh-health reports HEALTHY), Malcolm (its web front end listens and
+  cm-malcolm-health reports HEALTHY, which needs the mirror app's GRE capture port),
+  and Docker on the purple-team VM. Wazuh also must not reach into the plant. Both
+  stacks take many minutes to start, so expect several health retries and give `run`
+  a larger --settle. Not covered: the alerts and detections themselves (the range's
+  own SCORCH pipeline drives those, and burger puts its pipeline in that one's
+  place). Written from the range's files: not yet run on a phēnix host.
+routes: [brew-full]
+verify:
+  - vm:
+      host: wazuh
+      run: >-
+        miss=;
+        for l in 443 1514 1515 514 55000 9200; do ss -Hlntu "( sport = :$l )" | grep -q . || miss="$miss :$l"; done;
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  - vm: {host: wazuh, run: /usr/local/sbin/cm-wazuh-health, expect: "^HEALTHY"}
+  - vm:
+      host: wazuh
+      run: >-
+        bad=;
+        for t in 10.20.30.12/22 10.20.10.12/502; do
+        err=$(timeout 3 bash -c "exec 3<>/dev/tcp/$t" 2>&1); rc=$?;
+        [ "$rc" -eq 124 ] || printf '%s' "$err" | grep -qiE 'unreachable|no route' || bad="$bad open:$t";
+        done;
+        for t in 10.20.30.13/53; do timeout 5 bash -c "exec 3<>/dev/tcp/$t" 2>/dev/null || bad="$bad shut:$t"; done;
+        [ -z "$bad" ] || { echo "wrong:$bad" >&2; exit 1; }
+  - vm:
+      host: malcolm
+      run: >-
+        miss=;
+        for l in 443; do ss -Hlntu "( sport = :$l )" | grep -q . || miss="$miss :$l"; done;
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  - vm: {host: malcolm, run: /usr/local/sbin/cm-malcolm-health, expect: "^HEALTHY"}
+  - vm:
+      host: soc-purple
+      run: >-
+        miss=;
+        for p in dockerd; do pgrep -f -- "$p" >/dev/null || miss="$miss $p"; done;
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }

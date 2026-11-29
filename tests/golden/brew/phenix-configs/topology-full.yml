@@ -1,0 +1,11 @@
+# Stand-in for the CherryMountain Brewery workflow directory (GhostofGoes/brew): the same
+# file layout, topology names, hostnames and images, and none of its configuration.
+apiVersion: phenix.sandia.gov/v1
+kind: Topology
+metadata: {name: cherrymountain-full}
+spec:
+  includeTopologies:
+  - cherrymountain-core
+  - cherrymountain-soc
+  - cherrymountain-remote-access
+  nodes: []
