@@ -1,0 +1,11 @@
+# The CherryMountain Brewery's ci variant (GhostofGoes/brew): five VMs, the cellar from
+# simulation to SCADA. A control on a range that is not bennu: upstream main's ot-sim and
+# helics apps configure it (its ntp and soh apps are phēnix core, so they are the range's
+# phēnix image's). The rig needs that image (its cherrymountain app) and a checkout of
+# the range, see the run book.
+about: upstream main on the CherryMountain Brewery cellar slice (ci, 5 VMs)
+route: brew-ci
+apps: {prs: []}
+items:
+  health/brew-cellar: on
+  health/brew-polled: on

@@ -241,7 +241,53 @@ image rows for this switchboard.
 After you push to a PR, `./burger prs` marks the switchboards that carry it
 STALE; re-run `sync` and the rest.
 
+## The CherryMountain Brewery routes
+
+`brew-ci`, `brew-lite` and `brew-full` run on the three variants of the CherryMountain
+Brewery range (GhostofGoes/brew): 5, 37 and 44 VMs, with HELICS simulations, ot-sim
+field devices, OpenPLC, FUXA, VyOS firewalls and, in full, a SOC and vendor remote
+access. No bennu. The range is not in the topologies repo: like the site route, burger
+reads it from a checkout, and the rig needs what the range's own `USER_GUIDE.md` sets up.
+
+1. The range's workflow directory at `/phenix/topologies/cherrymountain-brewery` (a clone,
+   or the link to its `topology/` folder that the range's guide sets up), with
+   `git lfs pull` (the PLC programs are LFS files). The range's `cherrymountain` app
+   reads that path from inside the phēnix container. `BURGER_BREW` names the directory
+   burger reads (the one that holds `phenix-configs/` and `phenix-injects/`) when the
+   host sees it under another path; keep both at the same commit.
+2. phēnix running the range's own image, which adds the `cherrymountain` app and the
+   `plantevent` component. `install` replaces `phenix_apps` and `phenix-app-mirror` in
+   that container and leaves the range's package alone. The range's guide builds its
+   phēnix with a fork's apps; these boards put upstream `main` (and a board's PRs) in
+   their place, which is what they test. The scenario's ntp, vrouter and soh apps are
+   phēnix core, so those stay the image's. Recreate the container to get the image's
+   own apps back.
+3. The range's images in `<phenix dir>/images`; `preflight --route` lists what a variant
+   needs.
+
+```bash
+./burger check brew-ci                 # offline: reads the checkout, resolves includes and fromScenario
+./burger preflight --route brew-ci
+./burger run brew-ci
+./burger run brew-full --timeout 3600 --settle 3600
+```
+
+The larger variants boot and settle slower than the 900 s defaults of `--timeout` and
+`--settle` allow for; the values above are a first guess. A health attempt is 11 cc
+commands on `brew-ci`, 52 on `brew-lite` and 64 on `brew-full`. The scenario keeps its
+own apps, the range's `soh` among them: it waits out its own startup delay (10 minutes
+in the range's scenarios) and runs its checks inside `phenix experiment start`, so `up`
+blocks for that long before burger's health run begins. The full variant's own `scorch`
+app (its vendor-maintenance pipeline) is replaced by the switchboard's. The mirror app
+is moved to the experiment's bridge. See
+[workflow-directory routes](routes.md#workflow-directory-routes) for what burger does in
+place of `phenix workflow apply`.
+
 ## Boards with no live evidence yet
+
+The `brew-ci`, `brew-lite` and `brew-full` boards were written from the range's files
+and have not run on a phēnix host; neither has the range itself. Expect the first run to
+correct some of their checks.
 
 `scripts/run-pending.sh` runs `opendss`, `mtu` and `ssh` (add `--iperf-322` for the
 fourth). It runs `preflight` first, prompts for `BURGER_VM_PASSWORD` if unset, brings a

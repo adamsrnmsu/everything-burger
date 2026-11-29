@@ -1,0 +1,726 @@
+{
+  "apiVersion": "phenix.sandia.gov/v2",
+  "kind": "Scenario",
+  "metadata": {
+    "annotations": {
+      "topology": "ebwes-brew-full"
+    },
+    "name": "ebwes-brew-full"
+  },
+  "spec": {
+    "apps": [
+      {
+        "name": "startup"
+      },
+      {
+        "hosts": [
+          {
+            "hostname": "rio-cellar",
+            "metadata": {
+              "type": "fd-server"
+            }
+          },
+          {
+            "hostname": "rtu-der",
+            "metadata": {
+              "type": "fd-server"
+            }
+          }
+        ],
+        "metadata": {
+          "infrastructure": "brewery"
+        },
+        "name": "ot-sim"
+      },
+      {
+        "hosts": [
+          {
+            "hostname": "malcolm",
+            "metadata": {
+              "interface": "IF1",
+              "vlans": [
+                "OPS",
+                "CTRL"
+              ]
+            }
+          }
+        ],
+        "metadata": {
+          "mirrorBridge": "phenix",
+          "mirrorVLAN": "MIRROR",
+          "version": "v1"
+        },
+        "name": "mirror"
+      },
+      {
+        "hosts": [
+          {
+            "hostname": "sim-ctl",
+            "metadata": {
+              "type": "sim-ctl"
+            }
+          },
+          {
+            "hostname": "wazuh",
+            "metadata": {
+              "type": "wazuh"
+            }
+          }
+        ],
+        "metadata": {
+          "variant": "full"
+        },
+        "name": "cherrymountain"
+      },
+      {
+        "metadata": {
+          "broker": {
+            "root": "sim-ctl|mgmt"
+          }
+        },
+        "name": "helics"
+      },
+      {
+        "hosts": [
+          {
+            "hostname": "ot-svc",
+            "metadata": {
+              "server": "chronyd"
+            }
+          }
+        ],
+        "metadata": {
+          "defaultSource": {
+            "hostname": "ot-svc",
+            "interface": "IF0"
+          }
+        },
+        "name": "ntp"
+      },
+      {
+        "hosts": [
+          {
+            "hostname": "fw-ot",
+            "metadata": {
+              "rulesets": []
+            }
+          }
+        ],
+        "name": "vrouter"
+      },
+      {
+        "hosts": [
+          {
+            "hostname": "inet-traffic",
+            "metadata": {
+              "args": "-serve -http"
+            }
+          },
+          {
+            "hostname": "corp-ws",
+            "metadata": {
+              "args": "-http inet-traffic"
+            }
+          }
+        ],
+        "name": "protonuke"
+      },
+      {
+        "hosts": [
+          {
+            "hostname": "dmz-vpn",
+            "metadata": {
+              "infrastructure": {
+                "address": "10.255.0.1/24"
+              }
+            }
+          }
+        ],
+        "name": "wireguard"
+      },
+      {
+        "metadata": {
+          "hostProcesses": {
+            "sim-ctl": [
+              "helics_broker"
+            ]
+          },
+          "startupDelay": "10m"
+        },
+        "name": "soh"
+      },
+      {
+        "metadata": {
+          "components": [
+            {
+              "metadata": {
+                "vms": [
+                  {
+                    "hostname": "sim-ctl",
+                    "start": [
+                      {
+                        "args": "pgrep -f '(^|/)helics_broker( |$)'",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "ss -Hltn '( sport = :23404 )' | grep -q .",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "miss=; for p in cherrymountain_sim helics_broker; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 8080 9200 3000 8090; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "sim-process",
+                    "start": [
+                      {
+                        "args": "pgrep -f cherrymountain_sim",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "miss=; for p in cherrymountain_sim; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "rio-cellar",
+                    "start": [
+                      {
+                        "args": "pgrep -f '(^|/)ot-sim-cpu-module( |$)'",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "pgrep -f '(^|/)ot-sim-modbus-module( |$)'",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "ss -Hltn '( sport = :502 )' | grep -q .",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "miss=; for p in ot-sim-cpu-module ot-sim-modbus-module ot-sim-io-module; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 502; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "plc-cellar",
+                    "start": [
+                      {
+                        "args": "ss -Hltn '( sport = :502 )' | grep -q .",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "test -f /var/lib/cm-openplc/provisioned",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "miss=; for l in 8443 502; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -f /var/lib/cm-openplc/provisioned ] || miss=\"$miss program-provisioned\"; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "bad=; for t in 10.20.30.10/1881 10.20.30.11/8086; do err=$(timeout 3 bash -c \"exec 3<>/dev/tcp/$t\" 2>&1); rc=$?; [ \"$rc\" -eq 124 ] || printf '%s' \"$err\" | grep -qiE 'unreachable|no route' || bad=\"$bad open:$t\"; done; for t in 10.20.12.10/502; do timeout 5 bash -c \"exec 3<>/dev/tcp/$t\" 2>/dev/null || bad=\"$bad shut:$t\"; done; [ -z \"$bad\" ] || { echo \"wrong:$bad\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "scada-fuxa",
+                    "start": [
+                      {
+                        "args": "pgrep -f /opt/fuxa/server/main.js",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "ss -Hltn '( sport = :1881 )' | grep -q .",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "systemctl is-active --quiet cm-fuxa-provision.service",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "miss=; for p in /opt/fuxa/server/main.js; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 1881; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; systemctl is-active --quiet cm-fuxa-provision.service || miss=\"$miss cm-fuxa-provision\"; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "bad=; for t in 10.20.12.10/502 10.20.10.12/8443; do err=$(timeout 3 bash -c \"exec 3<>/dev/tcp/$t\" 2>&1); rc=$?; [ \"$rc\" -eq 124 ] || printf '%s' \"$err\" | grep -qiE 'unreachable|no route' || bad=\"$bad open:$t\"; done; for t in 10.20.10.12/502 10.20.30.11/8086; do timeout 5 bash -c \"exec 3<>/dev/tcp/$t\" 2>/dev/null || bad=\"$bad shut:$t\"; done; [ -z \"$bad\" ] || { echo \"wrong:$bad\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "sim-power",
+                    "start": [
+                      {
+                        "args": "miss=; for p in cherrymountain_sim; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "sim-building",
+                    "start": [
+                      {
+                        "args": "miss=; for p in cherrymountain_sim; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "rio-brewhouse",
+                    "start": [
+                      {
+                        "args": "miss=; for p in ot-sim-cpu-module ot-sim-modbus-module ot-sim-io-module; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 502; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "rio-packaging",
+                    "start": [
+                      {
+                        "args": "miss=; for p in ot-sim-cpu-module ot-sim-modbus-module ot-sim-io-module; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 502; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "rio-utilities",
+                    "start": [
+                      {
+                        "args": "miss=; for p in ot-sim-cpu-module ot-sim-modbus-module ot-sim-io-module; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 502; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "glycol-chiller",
+                    "start": [
+                      {
+                        "args": "miss=; for p in ot-sim-cpu-module ot-sim-modbus-module ot-sim-io-module; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 502; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "relay-main",
+                    "start": [
+                      {
+                        "args": "miss=; for p in ot-sim-cpu-module ot-sim-modbus-module ot-sim-io-module; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 502; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "pv-inverter",
+                    "start": [
+                      {
+                        "args": "miss=; for p in ot-sim-cpu-module ot-sim-modbus-module ot-sim-io-module; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 502; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "bess-pcs",
+                    "start": [
+                      {
+                        "args": "miss=; for p in ot-sim-cpu-module ot-sim-modbus-module ot-sim-io-module; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 502; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "gen-ats",
+                    "start": [
+                      {
+                        "args": "miss=; for p in ot-sim-cpu-module ot-sim-modbus-module ot-sim-io-module; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 502; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "rtu-der",
+                    "start": [
+                      {
+                        "args": "miss=; for p in ot-sim-cpu-module ot-sim-dnp3-module ot-sim-modbus-module; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 20000; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "bad=; for t in 192.0.2.10/20000 10.20.30.10/1881; do err=$(timeout 3 bash -c \"exec 3<>/dev/tcp/$t\" 2>&1); rc=$?; [ \"$rc\" -eq 124 ] || printf '%s' \"$err\" | grep -qiE 'unreachable|no route' || bad=\"$bad open:$t\"; done; for t in 10.20.16.20/502; do timeout 5 bash -c \"exec 3<>/dev/tcp/$t\" 2>/dev/null || bad=\"$bad shut:$t\"; done; [ -z \"$bad\" ] || { echo \"wrong:$bad\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "utility-derms",
+                    "start": [
+                      {
+                        "args": "miss=; for p in ot-sim-cpu-module ot-sim-dnp3-module; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "bad=; for t in 10.20.30.12/3389 10.20.10.12/502 10.20.15.10/22; do err=$(timeout 3 bash -c \"exec 3<>/dev/tcp/$t\" 2>&1); rc=$?; [ \"$rc\" -eq 124 ] || printf '%s' \"$err\" | grep -qiE 'unreachable|no route' || bad=\"$bad open:$t\"; done; for t in 10.20.15.10/20000; do timeout 5 bash -c \"exec 3<>/dev/tcp/$t\" 2>/dev/null || bad=\"$bad shut:$t\"; done; [ -z \"$bad\" ] || { echo \"wrong:$bad\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "bas-rtu-taproom",
+                    "start": [
+                      {
+                        "args": "miss=; for p in ot-sim-cpu-module ot-sim-io-module cm_otsim_bacnet.py; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 47808; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "bas-coldroom",
+                    "start": [
+                      {
+                        "args": "miss=; for p in ot-sim-cpu-module ot-sim-io-module cm_otsim_bacnet.py; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 47808; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "bas-vent",
+                    "start": [
+                      {
+                        "args": "miss=; for p in ot-sim-cpu-module ot-sim-io-module cm_otsim_bacnet.py; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 47808; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "bas-bbmd",
+                    "start": [
+                      {
+                        "args": "miss=; for p in cm-bbmd; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 47808; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "plc-brewhouse",
+                    "start": [
+                      {
+                        "args": "miss=; for l in 8443 4840; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -f /var/lib/cm-openplc/provisioned ] || miss=\"$miss program-provisioned\"; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "plc-utilities",
+                    "start": [
+                      {
+                        "args": "miss=; for l in 8443 502; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -f /var/lib/cm-openplc/provisioned ] || miss=\"$miss program-provisioned\"; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "plc-power",
+                    "start": [
+                      {
+                        "args": "miss=; for l in 8443 502; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -f /var/lib/cm-openplc/provisioned ] || miss=\"$miss program-provisioned\"; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "plc-packaging",
+                    "start": [
+                      {
+                        "args": "miss=; for l in 8443 102; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -f /var/lib/cm-openplc/provisioned ] || miss=\"$miss program-provisioned\"; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "bas-fuxa",
+                    "start": [
+                      {
+                        "args": "miss=; for p in /opt/fuxa/server/main.js; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 1881; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; systemctl is-active --quiet cm-fuxa-provision.service || miss=\"$miss cm-fuxa-provision\"; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "bad=; for t in 10.20.10.12/502 10.20.30.12/22 10.20.30.10/1881; do err=$(timeout 3 bash -c \"exec 3<>/dev/tcp/$t\" 2>&1); rc=$?; [ \"$rc\" -eq 124 ] || printf '%s' \"$err\" | grep -qiE 'unreachable|no route' || bad=\"$bad open:$t\"; done; for t in 10.20.30.11/8086; do timeout 5 bash -c \"exec 3<>/dev/tcp/$t\" 2>/dev/null || bad=\"$bad shut:$t\"; done; [ -z \"$bad\" ] || { echo \"wrong:$bad\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "historian",
+                    "start": [
+                      {
+                        "args": "miss=; for l in 8086 3000 1883; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; systemctl is-active --quiet cm-historian-provision.service || miss=\"$miss cm-historian-provision\"; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "bad=; for t in 10.20.10.12/502 10.30.10.10/1881; do err=$(timeout 3 bash -c \"exec 3<>/dev/tcp/$t\" 2>&1); rc=$?; [ \"$rc\" -eq 124 ] || printf '%s' \"$err\" | grep -qiE 'unreachable|no route' || bad=\"$bad open:$t\"; done; for t in 10.20.30.13/53; do timeout 5 bash -c \"exec 3<>/dev/tcp/$t\" 2>/dev/null || bad=\"$bad shut:$t\"; done; [ -z \"$bad\" ] || { echo \"wrong:$bad\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "ews",
+                    "start": [
+                      {
+                        "args": "miss=; for l in 3389 22; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "bad=; for t in 10.20.20.10/22 10.20.12.10/502; do err=$(timeout 3 bash -c \"exec 3<>/dev/tcp/$t\" 2>&1); rc=$?; [ \"$rc\" -eq 124 ] || printf '%s' \"$err\" | grep -qiE 'unreachable|no route' || bad=\"$bad open:$t\"; done; for t in 10.20.10.12/8443; do timeout 5 bash -c \"exec 3<>/dev/tcp/$t\" 2>/dev/null || bad=\"$bad shut:$t\"; done; [ -z \"$bad\" ] || { echo \"wrong:$bad\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "hmi-brewhouse",
+                    "start": [
+                      {
+                        "args": "miss=; for p in 'chromium.*--kiosk'; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "bad=; for t in 10.20.10.12/502 10.20.30.12/3389 10.20.30.11/8086; do err=$(timeout 3 bash -c \"exec 3<>/dev/tcp/$t\" 2>&1); rc=$?; [ \"$rc\" -eq 124 ] || printf '%s' \"$err\" | grep -qiE 'unreachable|no route' || bad=\"$bad open:$t\"; done; for t in 10.20.30.10/1881 10.20.30.11/3000; do timeout 5 bash -c \"exec 3<>/dev/tcp/$t\" 2>/dev/null || bad=\"$bad shut:$t\"; done; [ -z \"$bad\" ] || { echo \"wrong:$bad\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "hmi-packaging",
+                    "start": [
+                      {
+                        "args": "miss=; for p in 'chromium.*--kiosk'; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "ot-svc",
+                    "start": [
+                      {
+                        "args": "miss=; for p in chronyd dnsmasq rsyslogd cm-bbmd; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 53 123 514 47808; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "inet-traffic",
+                    "start": [
+                      {
+                        "args": "miss=; for p in protonuke chronyd dnsmasq; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; for l in 80 443 25 53 123; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "corp-ws",
+                    "start": [
+                      {
+                        "args": "bad=; for t in 10.20.30.13/53 10.20.30.12/3389 10.20.30.10/1881 10.20.10.12/502; do err=$(timeout 3 bash -c \"exec 3<>/dev/tcp/$t\" 2>&1); rc=$?; [ \"$rc\" -eq 124 ] || printf '%s' \"$err\" | grep -qiE 'unreachable|no route' || bad=\"$bad open:$t\"; done; for t in 203.0.113.10/80; do timeout 5 bash -c \"exec 3<>/dev/tcp/$t\" 2>/dev/null || bad=\"$bad shut:$t\"; done; [ -z \"$bad\" ] || { echo \"wrong:$bad\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "bad=; for t in 10.10.20.11/443; do err=$(timeout 3 bash -c \"exec 3<>/dev/tcp/$t\" 2>&1); rc=$?; [ \"$rc\" -eq 124 ] || printf '%s' \"$err\" | grep -qiE 'unreachable|no route' || bad=\"$bad open:$t\"; done; for t in 203.0.113.10/443; do timeout 5 bash -c \"exec 3<>/dev/tcp/$t\" 2>/dev/null || bad=\"$bad shut:$t\"; done; [ -z \"$bad\" ] || { echo \"wrong:$bad\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "wazuh",
+                    "start": [
+                      {
+                        "args": "miss=; for l in 443 1514 1515 514 55000 9200; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "/usr/local/sbin/cm-wazuh-health | grep -Eq '^HEALTHY'",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "bad=; for t in 10.20.30.12/22 10.20.10.12/502; do err=$(timeout 3 bash -c \"exec 3<>/dev/tcp/$t\" 2>&1); rc=$?; [ \"$rc\" -eq 124 ] || printf '%s' \"$err\" | grep -qiE 'unreachable|no route' || bad=\"$bad open:$t\"; done; for t in 10.20.30.13/53; do timeout 5 bash -c \"exec 3<>/dev/tcp/$t\" 2>/dev/null || bad=\"$bad shut:$t\"; done; [ -z \"$bad\" ] || { echo \"wrong:$bad\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "malcolm",
+                    "start": [
+                      {
+                        "args": "miss=; for l in 443; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "/usr/local/sbin/cm-malcolm-health | grep -Eq '^HEALTHY'",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "soc-purple",
+                    "start": [
+                      {
+                        "args": "miss=; for p in dockerd; do pgrep -f -- \"$p\" >/dev/null || miss=\"$miss $p\"; done; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "dmz-vpn",
+                    "start": [
+                      {
+                        "args": "miss=; for l in 51820; do ss -Hlntu \"( sport = :$l )\" | grep -q . || miss=\"$miss :$l\"; done; nft list chain inet cm_wireguard forward | grep -q 'policy drop' || miss=\"$miss forward-policy-drop\"; [ -z \"$miss\" ] || { echo \"not up:$miss\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "bad=; for t in 10.20.30.12/3389; do err=$(timeout 3 bash -c \"exec 3<>/dev/tcp/$t\" 2>&1); rc=$?; [ \"$rc\" -eq 124 ] || printf '%s' \"$err\" | grep -qiE 'unreachable|no route' || bad=\"$bad open:$t\"; done; for t in 10.20.30.13/53; do timeout 5 bash -c \"exec 3<>/dev/tcp/$t\" 2>/dev/null || bad=\"$bad shut:$t\"; done; [ -z \"$bad\" ] || { echo \"wrong:$bad\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "dmz-jump",
+                    "start": [
+                      {
+                        "args": "curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1/ | grep -Eq '^200$'",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "bad=; for t in 10.20.10.12/502 10.20.30.10/1881 10.20.30.12/8443; do err=$(timeout 3 bash -c \"exec 3<>/dev/tcp/$t\" 2>&1); rc=$?; [ \"$rc\" -eq 124 ] || printf '%s' \"$err\" | grep -qiE 'unreachable|no route' || bad=\"$bad open:$t\"; done; for t in 10.20.30.12/3389 10.20.30.12/22; do timeout 5 bash -c \"exec 3<>/dev/tcp/$t\" 2>/dev/null || bad=\"$bad shut:$t\"; done; [ -z \"$bad\" ] || { echo \"wrong:$bad\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "vendor-ws",
+                    "start": [
+                      {
+                        "args": "bad=; for t in 10.20.30.12/3389 10.20.10.12/502; do err=$(timeout 3 bash -c \"exec 3<>/dev/tcp/$t\" 2>&1); rc=$?; [ \"$rc\" -eq 124 ] || printf '%s' \"$err\" | grep -qiE 'unreachable|no route' || bad=\"$bad open:$t\"; done; for t in 10.10.20.11/443; do timeout 5 bash -c \"exec 3<>/dev/tcp/$t\" 2>/dev/null || bad=\"$bad shut:$t\"; done; [ -z \"$bad\" ] || { echo \"wrong:$bad\" >&2; exit 1; }",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              "name": "health",
+              "type": "cc"
+            },
+            {
+              "metadata": {
+                "vms": [
+                  {
+                    "hostname": "rio-cellar",
+                    "start": [
+                      {
+                        "args": "ss -Htn state established '( sport = :502 )' | grep -q .",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "plc-cellar",
+                    "start": [
+                      {
+                        "args": "ss -Htn state established \"( sport = :502 and ( dst 10.20.10.10 or dst 10.20.30.10 ) )\" | grep -q .",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              "name": "health-brew-polled",
+              "type": "cc"
+            }
+          ],
+          "runs": [
+            {
+              "name": "health",
+              "start": [
+                "health"
+              ]
+            },
+            {
+              "name": "extras-brew-polled",
+              "start": [
+                "health-brew-polled"
+              ]
+            }
+          ]
+        },
+        "name": "scorch"
+      }
+    ]
+  }
+}

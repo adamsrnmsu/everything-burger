@@ -1,0 +1,159 @@
+# Stand-in for the CherryMountain Brewery workflow directory (GhostofGoes/brew): the same
+# file layout, topology names, hostnames and images, and none of its configuration.
+apiVersion: phenix.sandia.gov/v1
+kind: Topology
+metadata: {name: cherrymountain-core}
+spec:
+  nodes:
+  - type: Router
+    general: {hostname: isp-rtr}
+    hardware: {os_type: vyos, drives: [{image: vyos.qc2}]}
+    network: {interfaces: [{name: eth0, vlan: INET, address: 203.0.113.1, mask: 24, proto: static, type: ethernet}]}
+    injections:
+    - {src: '/phenix/injects/${BRANCH_NAME}/vrouter/isp-rtr.boot', dst: /etc/cherrymountain/isp-rtr.boot}
+  - type: Router
+    general: {hostname: util-rtr}
+    hardware: {os_type: vyos, drives: [{image: vyos.qc2}]}
+    network: {interfaces: [{name: eth0, vlan: INET, address: 203.0.113.3, mask: 24, proto: static, type: ethernet}]}
+  - type: Firewall
+    general: {hostname: fw-edge}
+    hardware: {os_type: vyos, drives: [{image: vyos.qc2}]}
+    network: {interfaces: [{name: eth0, vlan: INET, address: 203.0.113.2, mask: 24, proto: static, type: ethernet}]}
+  - type: Firewall
+    general: {hostname: fw-ot}
+    hardware: {os_type: vyos, drives: [{image: vyos.qc2}]}
+    network: {interfaces: [{name: eth0, vlan: DMZ, address: 10.10.20.2, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: ot-svc}
+    hardware: {os_type: linux, drives: [{image: cm-svc.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: OPS, address: 10.20.30.13, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: inet-traffic}
+    hardware: {os_type: linux, drives: [{image: cm-svc-protonuke.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: INET, address: 203.0.113.10, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: bas-bbmd}
+    hardware: {os_type: linux, drives: [{image: cm-svc.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: BAS, address: 10.30.10.5, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: sim-ctl}
+    hardware: {os_type: linux, drives: [{image: cm-sim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: MGMT, address: 172.16.10.1, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: sim-process}
+    hardware: {os_type: linux, drives: [{image: cm-sim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: MGMT, address: 172.16.10.2, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: sim-power}
+    hardware: {os_type: linux, drives: [{image: cm-sim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: MGMT, address: 172.16.10.3, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: sim-building}
+    hardware: {os_type: linux, drives: [{image: cm-sim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: MGMT, address: 172.16.10.4, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: rio-brewhouse}
+    hardware: {os_type: linux, drives: [{image: cm-otsim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: FIELD-BH, address: 10.20.11.10, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: rio-cellar}
+    hardware: {os_type: linux, drives: [{image: cm-otsim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: FIELD-CEL, address: 10.20.12.10, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: rio-packaging}
+    hardware: {os_type: linux, drives: [{image: cm-otsim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: FIELD-PKG, address: 10.20.13.10, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: rio-utilities}
+    hardware: {os_type: linux, drives: [{image: cm-otsim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: FIELD-UTL, address: 10.20.14.10, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: glycol-chiller}
+    hardware: {os_type: linux, drives: [{image: cm-otsim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: FIELD-UTL, address: 10.20.14.11, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: relay-main}
+    hardware: {os_type: linux, drives: [{image: cm-otsim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: FIELD-PWR, address: 10.20.16.20, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: pv-inverter}
+    hardware: {os_type: linux, drives: [{image: cm-otsim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: FIELD-PWR, address: 10.20.16.21, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: bess-pcs}
+    hardware: {os_type: linux, drives: [{image: cm-otsim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: FIELD-PWR, address: 10.20.16.22, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: gen-ats}
+    hardware: {os_type: linux, drives: [{image: cm-otsim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: FIELD-PWR, address: 10.20.16.23, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: bas-rtu-taproom}
+    hardware: {os_type: linux, drives: [{image: cm-otsim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: BAS, address: 10.30.10.20, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: bas-coldroom}
+    hardware: {os_type: linux, drives: [{image: cm-otsim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: BAS, address: 10.30.10.21, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: bas-vent}
+    hardware: {os_type: linux, drives: [{image: cm-otsim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: BAS, address: 10.30.10.22, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: rtu-der}
+    hardware: {os_type: linux, drives: [{image: cm-otsim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: DERLINK, address: 10.20.15.10, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: plc-brewhouse}
+    hardware: {os_type: linux, drives: [{image: cm-openplc.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: CTRL, address: 10.20.10.11, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: plc-cellar}
+    hardware: {os_type: linux, drives: [{image: cm-openplc.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: CTRL, address: 10.20.10.12, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: plc-packaging}
+    hardware: {os_type: linux, drives: [{image: cm-openplc.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: CTRL, address: 10.20.10.13, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: plc-utilities}
+    hardware: {os_type: linux, drives: [{image: cm-openplc.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: CTRL, address: 10.20.10.14, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: plc-power}
+    hardware: {os_type: linux, drives: [{image: cm-openplc.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: CTRL, address: 10.20.10.15, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: utility-derms}
+    hardware: {os_type: linux, drives: [{image: cm-otsim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: UTIL, address: 192.0.2.10, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: scada-fuxa}
+    hardware: {os_type: linux, drives: [{image: cm-fuxa.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: OPS, address: 10.20.30.10, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: historian}
+    hardware: {os_type: linux, drives: [{image: cm-historian.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: OPS, address: 10.20.30.11, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: ews}
+    hardware: {os_type: linux, drives: [{image: cm-ews.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: OPS, address: 10.20.30.12, mask: 24, proto: static, type: ethernet}]}
+    injections:
+    - {src: '/phenix/injects/${BRANCH_NAME}/ews/programs.json', dst: /etc/cherrymountain/programs.json}
+  - type: VirtualMachine
+    general: {hostname: bas-fuxa}
+    hardware: {os_type: linux, drives: [{image: cm-fuxa.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: BAS, address: 10.30.10.10, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: hmi-brewhouse}
+    hardware: {os_type: linux, drives: [{image: cm-desktop.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: HMI, address: 10.20.20.10, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: hmi-packaging}
+    hardware: {os_type: linux, drives: [{image: cm-desktop.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: HMI, address: 10.20.20.11, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: corp-ws}
+    hardware: {os_type: linux, drives: [{image: cm-desktop.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: CORP, address: 10.10.10.10, mask: 24, proto: static, type: ethernet}]}

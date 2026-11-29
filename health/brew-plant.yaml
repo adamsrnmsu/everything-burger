@@ -1,0 +1,140 @@
+name: brew-plant
+kind: health
+type: brew-plant
+about: >
+  The whole CherryMountain Brewery plant, which the lite and full variants have: the
+  four simulation federates, the Modbus, DNP3 and BACnet field devices (ot-sim), the
+  five PLCs with their programs provisioned, both FUXA servers, the historian, the
+  engineering workstation, the HMI kiosks, the plant services and the simulated
+  internet. These are the processes and listeners (TCP or UDP) the range's own
+  state-of-health check expects, and the provisioning units its app waits for. Each
+  of the 32 hosts gets one cc command that names everything it lacks (`not up: ...`
+  in the attempt log), so a health attempt costs 32 round trips, not one per process
+  and port. Every host has its own row. When hosts share a command and it fails on one,
+  each of their rows is `skipped: health failed on one of <hosts>` and the run's status
+  row is the FAIL; the attempt log names the host. The routers and firewalls (VyOS) and corp-ws have
+  no check here; brew-conduits tests what they pass and drop. Written from the
+  range's files: not yet run on a phēnix host.
+routes: [brew-lite, brew-full]
+# The process test is the range's own (`pgrep -f -- <name>`, unanchored: the federates run
+# as `python -m cherrymountain_sim`, FUXA as `node /opt/fuxa/server/main.js`). SCORCH's cc
+# component runs each command from a script file, so pgrep never sees its own pattern.
+verify:
+  # the simulation: sim-ctl has the broker, the event API, ground truth and the dashboards
+  - vm:
+      host: sim-ctl
+      run: >-
+        miss=;
+        for p in cherrymountain_sim helics_broker; do pgrep -f -- "$p" >/dev/null || miss="$miss $p"; done;
+        for l in 8080 9200 3000 8090; do ss -Hlntu "( sport = :$l )" | grep -q . || miss="$miss :$l"; done;
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  - vm:
+      host: [sim-process, sim-power, sim-building]
+      run: >-
+        miss=;
+        for p in cherrymountain_sim; do pgrep -f -- "$p" >/dev/null || miss="$miss $p"; done;
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  # field devices (ot-sim): Modbus, DNP3 on the DER link, BACnet in the building. ot-sim has
+  # no BACnet module: the bas-* devices run the range's cm_otsim_bacnet.py (its app's SoH
+  # profile names it; the range's static SoH list says ot-sim-bacnet-module, which no
+  # process is called).
+  - vm:
+      host: [rio-brewhouse, rio-cellar, rio-packaging, rio-utilities, glycol-chiller, relay-main, pv-inverter, bess-pcs, gen-ats]
+      run: >-
+        miss=;
+        for p in ot-sim-cpu-module ot-sim-modbus-module ot-sim-io-module; do pgrep -f -- "$p" >/dev/null || miss="$miss $p"; done;
+        for l in 502; do ss -Hlntu "( sport = :$l )" | grep -q . || miss="$miss :$l"; done;
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  - vm:
+      host: rtu-der
+      run: >-
+        miss=;
+        for p in ot-sim-cpu-module ot-sim-dnp3-module ot-sim-modbus-module; do pgrep -f -- "$p" >/dev/null || miss="$miss $p"; done;
+        for l in 20000; do ss -Hlntu "( sport = :$l )" | grep -q . || miss="$miss :$l"; done;
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  - vm:
+      host: utility-derms
+      run: >-
+        miss=;
+        for p in ot-sim-cpu-module ot-sim-dnp3-module; do pgrep -f -- "$p" >/dev/null || miss="$miss $p"; done;
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  - vm:
+      host: [bas-rtu-taproom, bas-coldroom, bas-vent]
+      run: >-
+        miss=;
+        for p in ot-sim-cpu-module ot-sim-io-module cm_otsim_bacnet.py; do pgrep -f -- "$p" >/dev/null || miss="$miss $p"; done;
+        for l in 47808; do ss -Hlntu "( sport = :$l )" | grep -q . || miss="$miss :$l"; done;
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  - vm:
+      host: bas-bbmd
+      run: >-
+        miss=;
+        for p in cm-bbmd; do pgrep -f -- "$p" >/dev/null || miss="$miss $p"; done;
+        for l in 47808; do ss -Hlntu "( sport = :$l )" | grep -q . || miss="$miss :$l"; done;
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  # PLCs (OpenPLC): the runtime's API, the protocol each program serves (OPC UA, Modbus, S7),
+  # and the marker cm-openplc-provision writes once the runtime reports STATUS:RUNNING
+  - vm:
+      host: plc-brewhouse
+      run: >-
+        miss=;
+        for l in 8443 4840; do ss -Hlntu "( sport = :$l )" | grep -q . || miss="$miss :$l"; done;
+        [ -f /var/lib/cm-openplc/provisioned ] || miss="$miss program-provisioned";
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  - vm:
+      host: [plc-cellar, plc-utilities, plc-power]
+      run: >-
+        miss=;
+        for l in 8443 502; do ss -Hlntu "( sport = :$l )" | grep -q . || miss="$miss :$l"; done;
+        [ -f /var/lib/cm-openplc/provisioned ] || miss="$miss program-provisioned";
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  - vm:
+      host: plc-packaging
+      run: >-
+        miss=;
+        for l in 8443 102; do ss -Hlntu "( sport = :$l )" | grep -q . || miss="$miss :$l"; done;
+        [ -f /var/lib/cm-openplc/provisioned ] || miss="$miss program-provisioned";
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  # supervisory: SCADA, historian, engineering workstation, HMI kiosks
+  - vm:
+      host: [scada-fuxa, bas-fuxa]
+      run: >-
+        miss=;
+        for p in /opt/fuxa/server/main.js; do pgrep -f -- "$p" >/dev/null || miss="$miss $p"; done;
+        for l in 1881; do ss -Hlntu "( sport = :$l )" | grep -q . || miss="$miss :$l"; done;
+        systemctl is-active --quiet cm-fuxa-provision.service || miss="$miss cm-fuxa-provision";
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  - vm:
+      host: historian
+      run: >-
+        miss=;
+        for l in 8086 3000 1883; do ss -Hlntu "( sport = :$l )" | grep -q . || miss="$miss :$l"; done;
+        systemctl is-active --quiet cm-historian-provision.service || miss="$miss cm-historian-provision";
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  - vm:
+      host: ews
+      run: >-
+        miss=;
+        for l in 3389 22; do ss -Hlntu "( sport = :$l )" | grep -q . || miss="$miss :$l"; done;
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  - vm:
+      host: [hmi-brewhouse, hmi-packaging]
+      run: >-
+        miss=;
+        for p in 'chromium.*--kiosk'; do pgrep -f -- "$p" >/dev/null || miss="$miss $p"; done;
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  # plant services (DNS, NTP, syslog, BACnet broadcast) and the simulated internet
+  - vm:
+      host: ot-svc
+      run: >-
+        miss=;
+        for p in chronyd dnsmasq rsyslogd cm-bbmd; do pgrep -f -- "$p" >/dev/null || miss="$miss $p"; done;
+        for l in 53 123 514 47808; do ss -Hlntu "( sport = :$l )" | grep -q . || miss="$miss :$l"; done;
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
+  - vm:
+      host: inet-traffic
+      run: >-
+        miss=;
+        for p in protonuke chronyd dnsmasq; do pgrep -f -- "$p" >/dev/null || miss="$miss $p"; done;
+        for l in 80 443 25 53 123; do ss -Hlntu "( sport = :$l )" | grep -q . || miss="$miss :$l"; done;
+        [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }

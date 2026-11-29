@@ -1,0 +1,119 @@
+name: brew-conduits
+kind: health
+type: brew-conduits
+about: >
+  The CherryMountain Brewery's zone boundaries (lite and full): the two VyOS firewalls
+  the vrouter app configures pass the connections the design allows and drop the rest.
+  From nine hosts, one cc command each opens TCP connections with bash's /dev/tcp: a
+  blocked target must time out or be unreachable (a refusal means the path is open),
+  an allowed one must connect. The blocked targets are the range's own state-of-health
+  tests, the allowed ones come from its reachability list (the historian's is the DNS
+  server of its own zone), so a pass is not just a dead network. `wrong: open:<ip>/<port>` or `shut:<ip>/<port>` in the attempt log
+  names the path. Addresses are the range's (docs/DESIGN.md 10.2): plc-cellar
+  10.20.10.12, rio-cellar 10.20.12.10, rtu-der 10.20.15.10, hmi-brewhouse
+  10.20.20.10, scada-fuxa 10.20.30.10, historian 10.20.30.11, ews 10.20.30.12,
+  ot-svc 10.20.30.13, relay-main 10.20.16.20, bas-fuxa 10.30.10.10, utility-derms
+  192.0.2.10, inet-traffic 203.0.113.10. Written from the range's files: not yet run on a phēnix host.
+routes: [brew-lite, brew-full]
+verify:
+  # the enterprise reaches the internet, nothing in the plant
+  - vm:
+      host: corp-ws
+      run: >-
+        bad=;
+        for t in 10.20.30.13/53 10.20.30.12/3389 10.20.30.10/1881 10.20.10.12/502; do
+        err=$(timeout 3 bash -c "exec 3<>/dev/tcp/$t" 2>&1); rc=$?;
+        [ "$rc" -eq 124 ] || printf '%s' "$err" | grep -qiE 'unreachable|no route' || bad="$bad open:$t";
+        done;
+        for t in 203.0.113.10/80; do timeout 5 bash -c "exec 3<>/dev/tcp/$t" 2>/dev/null || bad="$bad shut:$t"; done;
+        [ -z "$bad" ] || { echo "wrong:$bad" >&2; exit 1; }
+  # an HMI kiosk sees SCADA and the dashboards, not a PLC
+  - vm:
+      host: hmi-brewhouse
+      run: >-
+        bad=;
+        for t in 10.20.10.12/502 10.20.30.12/3389 10.20.30.11/8086; do
+        err=$(timeout 3 bash -c "exec 3<>/dev/tcp/$t" 2>&1); rc=$?;
+        [ "$rc" -eq 124 ] || printf '%s' "$err" | grep -qiE 'unreachable|no route' || bad="$bad open:$t";
+        done;
+        for t in 10.20.30.10/1881 10.20.30.11/3000; do timeout 5 bash -c "exec 3<>/dev/tcp/$t" 2>/dev/null || bad="$bad shut:$t"; done;
+        [ -z "$bad" ] || { echo "wrong:$bad" >&2; exit 1; }
+  # SCADA polls the PLC, never the I/O behind it or the PLC's programming API
+  - vm:
+      host: scada-fuxa
+      run: >-
+        bad=;
+        for t in 10.20.12.10/502 10.20.10.12/8443; do
+        err=$(timeout 3 bash -c "exec 3<>/dev/tcp/$t" 2>&1); rc=$?;
+        [ "$rc" -eq 124 ] || printf '%s' "$err" | grep -qiE 'unreachable|no route' || bad="$bad open:$t";
+        done;
+        for t in 10.20.10.12/502 10.20.30.11/8086; do timeout 5 bash -c "exec 3<>/dev/tcp/$t" 2>/dev/null || bad="$bad shut:$t"; done;
+        [ -z "$bad" ] || { echo "wrong:$bad" >&2; exit 1; }
+  # the engineering workstation programs the PLC
+  - vm:
+      host: ews
+      run: >-
+        bad=;
+        for t in 10.20.20.10/22 10.20.12.10/502; do
+        err=$(timeout 3 bash -c "exec 3<>/dev/tcp/$t" 2>&1); rc=$?;
+        [ "$rc" -eq 124 ] || printf '%s' "$err" | grep -qiE 'unreachable|no route' || bad="$bad open:$t";
+        done;
+        for t in 10.20.10.12/8443; do timeout 5 bash -c "exec 3<>/dev/tcp/$t" 2>/dev/null || bad="$bad shut:$t"; done;
+        [ -z "$bad" ] || { echo "wrong:$bad" >&2; exit 1; }
+  # the PLC reaches its I/O and does not call up into operations
+  - vm:
+      host: plc-cellar
+      run: >-
+        bad=;
+        for t in 10.20.30.10/1881 10.20.30.11/8086; do
+        err=$(timeout 3 bash -c "exec 3<>/dev/tcp/$t" 2>&1); rc=$?;
+        [ "$rc" -eq 124 ] || printf '%s' "$err" | grep -qiE 'unreachable|no route' || bad="$bad open:$t";
+        done;
+        for t in 10.20.12.10/502; do timeout 5 bash -c "exec 3<>/dev/tcp/$t" 2>/dev/null || bad="$bad shut:$t"; done;
+        [ -z "$bad" ] || { echo "wrong:$bad" >&2; exit 1; }
+  # the historian is written to, and calls neither a PLC nor the building system. ot-svc's
+  # DNS is in its own zone (no firewall between them): it shows the historian's network is
+  # up, so the two timeouts mean something
+  - vm:
+      host: historian
+      run: >-
+        bad=;
+        for t in 10.20.10.12/502 10.30.10.10/1881; do
+        err=$(timeout 3 bash -c "exec 3<>/dev/tcp/$t" 2>&1); rc=$?;
+        [ "$rc" -eq 124 ] || printf '%s' "$err" | grep -qiE 'unreachable|no route' || bad="$bad open:$t";
+        done;
+        for t in 10.20.30.13/53; do timeout 5 bash -c "exec 3<>/dev/tcp/$t" 2>/dev/null || bad="$bad shut:$t"; done;
+        [ -z "$bad" ] || { echo "wrong:$bad" >&2; exit 1; }
+  # the building system logs to the historian and is kept out of the process network
+  - vm:
+      host: bas-fuxa
+      run: >-
+        bad=;
+        for t in 10.20.10.12/502 10.20.30.12/22 10.20.30.10/1881; do
+        err=$(timeout 3 bash -c "exec 3<>/dev/tcp/$t" 2>&1); rc=$?;
+        [ "$rc" -eq 124 ] || printf '%s' "$err" | grep -qiE 'unreachable|no route' || bad="$bad open:$t";
+        done;
+        for t in 10.20.30.11/8086; do timeout 5 bash -c "exec 3<>/dev/tcp/$t" 2>/dev/null || bad="$bad shut:$t"; done;
+        [ -z "$bad" ] || { echo "wrong:$bad" >&2; exit 1; }
+  # the utility reaches the DER gateway's DNP3 outstation and nothing else
+  - vm:
+      host: utility-derms
+      run: >-
+        bad=;
+        for t in 10.20.30.12/3389 10.20.10.12/502 10.20.15.10/22; do
+        err=$(timeout 3 bash -c "exec 3<>/dev/tcp/$t" 2>&1); rc=$?;
+        [ "$rc" -eq 124 ] || printf '%s' "$err" | grep -qiE 'unreachable|no route' || bad="$bad open:$t";
+        done;
+        for t in 10.20.15.10/20000; do timeout 5 bash -c "exec 3<>/dev/tcp/$t" 2>/dev/null || bad="$bad shut:$t"; done;
+        [ -z "$bad" ] || { echo "wrong:$bad" >&2; exit 1; }
+  # the DER gateway reads the power devices and does not call out to the utility
+  - vm:
+      host: rtu-der
+      run: >-
+        bad=;
+        for t in 192.0.2.10/20000 10.20.30.10/1881; do
+        err=$(timeout 3 bash -c "exec 3<>/dev/tcp/$t" 2>&1); rc=$?;
+        [ "$rc" -eq 124 ] || printf '%s' "$err" | grep -qiE 'unreachable|no route' || bad="$bad open:$t";
+        done;
+        for t in 10.20.16.20/502; do timeout 5 bash -c "exec 3<>/dev/tcp/$t" 2>/dev/null || bad="$bad shut:$t"; done;
+        [ -z "$bad" ] || { echo "wrong:$bad" >&2; exit 1; }

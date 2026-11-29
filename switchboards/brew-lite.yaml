@@ -1,0 +1,13 @@
+# The CherryMountain Brewery's lite variant (GhostofGoes/brew): the whole plant, 37 VMs,
+# behind two VyOS firewalls. Adds upstream main's protonuke app to what brew-ci
+# exercises; the vrouter app that configures the firewalls is phēnix core (the range's
+# phēnix image's), and brew-conduits tests its result. Same rig needs as brew-ci, see
+# the run book.
+about: upstream main on the CherryMountain Brewery plant (lite, 37 VMs)
+route: brew-lite
+apps: {prs: []}
+items:
+  health/brew-cellar: on
+  health/brew-polled: on
+  health/brew-plant: on
+  health/brew-conduits: on

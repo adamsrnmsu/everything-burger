@@ -1,8 +1,10 @@
 import pytest
 
+from burger import routes
 from burger.config import BurgerError
 from burger.loader import load_yaml
 from burger.routes import load_route
+from tests.conftest import GOLDEN
 
 
 def test_expand_default_and_unset(tmp_path):
@@ -149,3 +151,33 @@ def test_art_board_runs_a_linux_test_and_checks_rtu2_output(settings):
     art = next(i for i in res.items if i.name == "art")
     assert art.config["testIndex"] == 2  # test 0 of T1082 is Windows-only
     assert art.verify[0]["json"]["field"] == "Executor.ExecutedCommand.results"
+
+
+@pytest.mark.usefixtures("site_env")
+def test_brew_routes_read_one_workflow_directory(settings):
+    """ci, lite and full are files of one checkout (BURGER_BREW), with its injects."""
+    brew = str(GOLDEN / "brew")
+    for variant, images in (("ci", 4), ("lite", 10), ("full", 15)):
+        r = load_route(f"brew-{variant}", settings)
+        assert r.unset == [] and r.values == {} and r.bennu_nodes == []
+        assert r.base == {
+            "topology": f"{brew}/phenix-configs/topology-{variant}.yml",
+            "scenario": f"{brew}/phenix-configs/scenario-{variant}.yml",
+        }
+        assert r.injects == f"{brew}/phenix-injects"
+        assert len(r.images) == images and "cm-otsim.qc2" in r.images
+    assert load_route("waterway-arm64", settings).injects is None
+
+
+def test_brew_route_defaults_to_the_ranges_clone_path(settings, monkeypatch):
+    monkeypatch.delenv("BURGER_BREW", raising=False)
+    r = load_route("brew-ci", settings)
+    assert r.unset == []
+    assert r.injects == "/phenix/topologies/cherrymountain-brewery/phenix-injects"
+
+
+def test_injects_needs_base(tmp_path, monkeypatch, settings):
+    monkeypatch.setattr(routes, "ROUTES_DIR", tmp_path)
+    (tmp_path / "x.yaml").write_text("topology_dir: x\nfiles: [t.yaml, s.yaml]\ninjects: /i\n")
+    with pytest.raises(BurgerError, match=r"x\.yaml: injects needs base"):
+        load_route("x", settings)

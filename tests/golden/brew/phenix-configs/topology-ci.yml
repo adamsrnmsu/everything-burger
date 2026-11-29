@@ -1,0 +1,29 @@
+# Stand-in for the CherryMountain Brewery workflow directory (GhostofGoes/brew): the same
+# file layout, topology names, hostnames and images, and none of its configuration.
+apiVersion: phenix.sandia.gov/v1
+kind: Topology
+metadata: {name: cherrymountain-ci}
+spec:
+  nodes:
+  - type: VirtualMachine
+    general: {hostname: sim-ctl}
+    hardware: {os_type: linux, drives: [{image: cm-sim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: MGMT, address: 172.16.10.1, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: sim-process}
+    hardware: {os_type: linux, drives: [{image: cm-sim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: MGMT, address: 172.16.10.2, mask: 24, proto: static, type: ethernet}]}
+    injections:
+    - {src: '/phenix/injects/${BRANCH_NAME}/sim/helics.json', dst: /etc/cherrymountain/helics.json}
+  - type: VirtualMachine
+    general: {hostname: rio-cellar}
+    hardware: {os_type: linux, drives: [{image: cm-otsim.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: FIELD-CEL, address: 10.20.12.10, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: plc-cellar}
+    hardware: {os_type: linux, drives: [{image: cm-openplc.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: CTRL, address: 10.20.10.12, mask: 24, proto: static, type: ethernet}]}
+  - type: VirtualMachine
+    general: {hostname: scada-fuxa}
+    hardware: {os_type: linux, drives: [{image: cm-fuxa.qc2}]}
+    network: {interfaces: [{name: IF0, vlan: CTRL, address: 10.20.10.10, mask: 24, proto: static, type: ethernet}]}

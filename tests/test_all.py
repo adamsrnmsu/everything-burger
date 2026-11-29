@@ -11,6 +11,7 @@ from burger.checks.hook import load
 from burger.compose import compose
 from burger.config import BurgerError
 from burger.items import CHECK_KEYS, OPTIONAL_KEYS, all_items, load_item, resolve_item
+from burger.render import _include as include
 from burger.routes import load_route
 from burger.switchboard import all_switchboards, load_switchboard
 from tests.conftest import MAN, ROOT_SETTINGS, make_ctx, res
@@ -136,6 +137,8 @@ def test_every_vm_process_and_port_host_is_in_the_topology(settings, topologies)
         if not Path(topo).is_file():
             return None  # topology not in BURGER_TOPOLOGIES (e.g. an unmerged upstream PR)
         doc = yaml.safe_load(open(topo))
+        if route.injects:
+            include(doc, Path(topo))  # a workflow topology may hold only includeTopologies
         return {n["general"]["hostname"] for n in doc["spec"]["nodes"]} | {"monitor", "caldera"}
 
     problems = []

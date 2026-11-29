@@ -1,0 +1,221 @@
+{
+  "apiVersion": "phenix.sandia.gov/v2",
+  "kind": "Scenario",
+  "metadata": {
+    "annotations": {
+      "topology": "ebwes-brew-ci"
+    },
+    "name": "ebwes-brew-ci"
+  },
+  "spec": {
+    "apps": [
+      {
+        "hosts": [
+          {
+            "hostname": "rio-cellar",
+            "metadata": {
+              "type": "fd-server"
+            }
+          }
+        ],
+        "metadata": {
+          "infrastructure": "brewery"
+        },
+        "name": "ot-sim"
+      },
+      {
+        "hosts": [
+          {
+            "hostname": "sim-ctl",
+            "metadata": {
+              "type": "sim-ctl"
+            }
+          },
+          {
+            "hostname": "plc-cellar",
+            "metadata": {
+              "type": "openplc"
+            }
+          }
+        ],
+        "metadata": {
+          "variant": "ci"
+        },
+        "name": "cherrymountain"
+      },
+      {
+        "metadata": {
+          "broker": {
+            "root": "sim-ctl|mgmt"
+          }
+        },
+        "name": "helics"
+      },
+      {
+        "hosts": [
+          {
+            "hostname": "sim-ctl",
+            "metadata": {
+              "server": "chronyd"
+            }
+          }
+        ],
+        "metadata": {
+          "defaultSource": {
+            "hostname": "sim-ctl",
+            "interface": "mgmt"
+          }
+        },
+        "name": "ntp"
+      },
+      {
+        "metadata": {
+          "hostProcesses": {
+            "sim-ctl": [
+              "helics_broker"
+            ]
+          },
+          "startupDelay": "10m"
+        },
+        "name": "soh"
+      },
+      {
+        "metadata": {
+          "components": [
+            {
+              "metadata": {
+                "vms": [
+                  {
+                    "hostname": "sim-ctl",
+                    "start": [
+                      {
+                        "args": "pgrep -f '(^|/)helics_broker( |$)'",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "ss -Hltn '( sport = :23404 )' | grep -q .",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "sim-process",
+                    "start": [
+                      {
+                        "args": "pgrep -f cherrymountain_sim",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "rio-cellar",
+                    "start": [
+                      {
+                        "args": "pgrep -f '(^|/)ot-sim-cpu-module( |$)'",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "pgrep -f '(^|/)ot-sim-modbus-module( |$)'",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "ss -Hltn '( sport = :502 )' | grep -q .",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "plc-cellar",
+                    "start": [
+                      {
+                        "args": "ss -Hltn '( sport = :502 )' | grep -q .",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "test -f /var/lib/cm-openplc/provisioned",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "scada-fuxa",
+                    "start": [
+                      {
+                        "args": "pgrep -f /opt/fuxa/server/main.js",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "ss -Hltn '( sport = :1881 )' | grep -q .",
+                        "type": "exec",
+                        "wait": true
+                      },
+                      {
+                        "args": "systemctl is-active --quiet cm-fuxa-provision.service",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              "name": "health",
+              "type": "cc"
+            },
+            {
+              "metadata": {
+                "vms": [
+                  {
+                    "hostname": "rio-cellar",
+                    "start": [
+                      {
+                        "args": "ss -Htn state established '( sport = :502 )' | grep -q .",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  },
+                  {
+                    "hostname": "plc-cellar",
+                    "start": [
+                      {
+                        "args": "ss -Htn state established \"( sport = :502 and ( dst 10.20.10.10 or dst 10.20.30.10 ) )\" | grep -q .",
+                        "type": "exec",
+                        "wait": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              "name": "health-brew-polled",
+              "type": "cc"
+            }
+          ],
+          "runs": [
+            {
+              "name": "health",
+              "start": [
+                "health"
+              ]
+            },
+            {
+              "name": "extras-brew-polled",
+              "start": [
+                "health-brew-polled"
+              ]
+            }
+          ]
+        },
+        "name": "scorch"
+      }
+    ]
+  }
+}

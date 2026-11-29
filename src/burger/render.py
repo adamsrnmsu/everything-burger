@@ -1,5 +1,6 @@
 import copy
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -347,10 +348,144 @@ def _load(path) -> dict:
         raise BurgerError(f"{path}: {e}") from None
 
 
+def _configs_in(directory: Path, kind: str) -> dict[str, list[Path]]:
+    """metadata.name -> files, for each config of the kind (Topology, Scenario) under the
+    directory: the names `phenix workflow apply` would have stored from it."""
+    found: dict[str, list[Path]] = {}
+    paths = [*directory.rglob("*.yml"), *directory.rglob("*.yaml")]
+    for path in sorted(paths):
+        if any(part.startswith(".") for part in path.relative_to(directory).parts):
+            continue
+        try:
+            text = path.read_text()
+            doc = yaml.safe_load(text) if kind in text else None
+        except (OSError, yaml.YAMLError):
+            continue  # not ours to judge; a reference that needs it fails by name
+        if isinstance(doc, dict) and doc.get("kind") == kind:
+            name = (doc.get("metadata") or {}).get("name")
+            if name:
+                found.setdefault(str(name), []).append(path)
+    return found
+
+
+def _named(configs: dict[str, list[Path]], name: str, path: Path, key: str) -> Path | None:
+    """The one file whose metadata.name it is. phēnix stores one config per name, so two
+    files with the name would leave it to the order they were applied in."""
+    paths = configs.get(name) or []
+    if len(paths) > 1:
+        both = ", ".join(str(p.relative_to(path.parent)) for p in paths)
+        raise BurgerError(f"{path}: {key} '{name}' is the metadata.name of {both}")
+    return paths[0] if paths else None
+
+
+def _include(topo: dict, path: Path, chain: tuple[Path, ...] = ()) -> None:
+    """Append the nodes of the topologies this one includes (spec.includeTopologies), as
+    phēnix does when it creates an experiment: in the order named, after the topology's
+    own nodes, an included topology's own includes first. phēnix looks a name up among its
+    stored configs, which `phenix workflow apply` fills from the workflow directory; burger
+    stores nothing, so it reads the name from the topology's own directory: the file whose
+    metadata.name it is, else a file path (relative to that directory)."""
+    topo["spec"] = spec = topo.get("spec") or {}
+    names = spec.pop("includeTopologies", None) or []
+    if isinstance(names, str):  # phēnix takes one name as a list of one
+        names = [names]
+    spec["nodes"] = nodes = spec.get("nodes") or []
+    if not names:
+        return
+    chain = (*chain, path.resolve())
+    siblings = _configs_in(path.parent, "Topology")
+    for name in names:
+        key = "included topology"
+        child_path = _named(siblings, str(name), path, key) or path.parent / str(name)
+        if not child_path.is_file():
+            raise BurgerError(
+                f"{path}: included topology '{name}' is neither the metadata.name of a "
+                f"topology file in {path.parent} nor a file there"
+            )
+        if child_path.resolve() in chain:
+            raise BurgerError(f"{path}: includeTopologies comes back to {child_path.name}")
+        child = _load(child_path)
+        _include(child, child_path, chain)
+        have = {n["general"]["hostname"] for n in nodes}
+        for node in child["spec"]["nodes"]:
+            hostname = node["general"]["hostname"]
+            if hostname in have:
+                raise BurgerError(
+                    f"{path}: included topology '{name}' has hostname '{hostname}' again"
+                )
+            have.add(hostname)
+            nodes.append(node)
+
+
+# What phēnix copies from the app a `fromScenario` names (types/scenario.go).
+_FROM_SCENARIO = ("assetDir", "metadata", "hosts", "disabled", "runPeriodically")
+
+
+def _from_scenarios(scen: dict, path: Path, topology: str) -> None:
+    """Fill in each app that takes its config from another scenario (`fromScenario`), as
+    phēnix does when it creates an experiment: the same-named app of that scenario gives
+    its assetDir, metadata, hosts, disabled and runPeriodically. phēnix reads the scenario
+    from its stored configs and refuses one that is not for the experiment's topology;
+    burger reads it from the scenario's own directory (the file whose metadata.name it is)
+    and checks it against the name the topology has in the workflow directory."""
+    siblings = None
+    for app in (scen.get("spec") or {}).get("apps") or []:
+        name = app.pop("fromScenario", None)
+        if not name:
+            continue
+        if siblings is None:
+            siblings = _configs_in(path.parent, "Scenario")
+        src_path = _named(siblings, str(name), path, "fromScenario")
+        if src_path is None:
+            raise BurgerError(
+                f"{path}: app '{app.get('name')}' is fromScenario '{name}', which is not the "
+                f"metadata.name of a scenario file in {path.parent}"
+            )
+        src = _load(src_path)
+        annotations = (src.get("metadata") or {}).get("annotations") or {}
+        topologies = [t.strip() for t in str(annotations.get("topology", "")).split(",")]
+        if topology not in topologies:
+            raise BurgerError(
+                f"{path}: app '{app.get('name')}' is fromScenario '{name}', which is for "
+                f"topology {annotations.get('topology')!r}, not '{topology}'"
+            )
+        apps = (src.get("spec") or {}).get("apps") or []
+        match = next((a for a in apps if a.get("name") == app.get("name")), None)
+        if match is None:
+            raise BurgerError(f"{path}: no app named '{app.get('name')}' in scenario '{name}'")
+        for key in _FROM_SCENARIO:
+            app.pop(key, None)
+            if key in match:
+                app[key] = copy.deepcopy(match[key])
+
+
+DEFAULT_BRIDGE = "phenix"  # phēnix's, which `up` leaves `experiment create` on
+
+
+def _mirror_bridge(scen: dict) -> None:
+    """Point the mirror app at the bridge the experiment is on. A workflow directory's
+    scenario names the bridge its workflow file gives the experiment (defaultBridge);
+    burger's experiment is on phēnix's default bridge, where a mirror built on any other
+    bridge would see none of its VMs."""
+    for app in (scen.get("spec") or {}).get("apps") or []:
+        md = app.get("metadata")
+        if app.get("name") != "mirror" or not isinstance(md, dict):
+            continue
+        for block in (md, md.get("directGRE")):  # v1, and v0's place for it
+            if isinstance(block, dict) and block.get("mirrorBridge"):
+                block["mirrorBridge"] = DEFAULT_BRIDGE
+
+
 def _load_docs(route, topology_dir: Path | None, name: str) -> tuple[dict, dict]:
     """The route's topology and scenario, renamed to the switchboard's experiment."""
     if route.base:
         topo, scen = _load(route.base["topology"]), _load(route.base["scenario"])
+        if route.injects:  # a phēnix workflow directory: do what `workflow apply` leaves to
+            # the configs it stores, which burger does not store
+            _include(topo, Path(route.base["topology"]))
+            stored = str((topo.get("metadata") or {}).get("name", ""))
+            _from_scenarios(scen, Path(route.base["scenario"]), stored)
+            _mirror_bridge(scen)
     else:
         topo = _load(Path(topology_dir) / route.files[0])
         scen = _load(Path(topology_dir) / route.files[1])
@@ -486,6 +621,22 @@ def _scenario_apps(res: Resolved, man: dict, scen: dict) -> None:
     )
 
 
+# ${BRANCH_NAME}, ${BRANCH_NAME:default}, and $${BRANCH_NAME} (the escape, which phēnix
+# leaves as the text ${BRANCH_NAME}); with phēnix's default injects directory before it,
+# which becomes the directory `up` copies the route's injects to.
+_BRANCH_NAME = re.compile(r"(/phenix/injects/)?(\$?)\$\{BRANCH_NAME(?::[^}]*)?\}")
+
+
+def _branch_name(doc: dict, exp: str, injects: str) -> dict:
+    def fill(m: re.Match) -> str:
+        lead = m[1] or ""
+        if m[2]:  # escaped: drop one $, fill nothing
+            return lead + m[0][len(lead) + 1 :]
+        return f"{injects}/{exp}" if lead else exp
+
+    return json.loads(_BRANCH_NAME.sub(fill, json.dumps(doc)))
+
+
 def _replace(doc: dict, old: str, new: str) -> dict:
     return json.loads(json.dumps(doc).replace(old, new))
 
@@ -508,6 +659,11 @@ def render(
     # {asset_dir} token; it resolves to where `up` puts them under the stage dir.
     scen = _replace(scen, "{asset_dir}", f"{stage_dir}/assets")
     if route.base:  # its assets are already where its scenario says
+        if route.injects:
+            # A phēnix workflow directory writes ${BRANCH_NAME} for the name `workflow apply
+            # -b` gives its experiment and its injects; here that is the board's experiment.
+            exp, injects = res.board.exp, f"{settings.phenix_dir}/injects"
+            topo, scen = _branch_name(topo, exp, injects), _branch_name(scen, exp, injects)
         return topo, scen
     # Both documents: soap's topology injects from its asset directory too.
     stock = f"/phenix/topologies/{route.topology_dir}"
