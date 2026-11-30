@@ -289,3 +289,180 @@ def test_mirror_subnet_probe(settings):
     # post-start failed and exited 0: no status at all
     rows = mirror_subnet.run(_MirrorHost({exp: decoy}, {}), settings, res, {})
     assert [(r.check, r.verdict) for r in rows] == [("post-start status", "FAIL")]
+
+
+class _StrictMirrorHost(_MirrorHost):
+    """Honours check=/capture= like the real host, and can fail phenix or ovs-vsctl."""
+
+    def __init__(self, exps, ovs=None, phenix_rc=0, phenix_err=None, ovs_rc=0, ovs_err=None):
+        super().__init__(exps, ovs or {})
+        self.phenix_rc, self.phenix_err = phenix_rc, phenix_err
+        self.ovs_rc, self.ovs_err = ovs_rc, ovs_err
+
+    def _done(self, cmd, rc, out, err, check, capture):
+        if check and rc:
+            raise subprocess.CalledProcessError(rc, cmd)
+        return subprocess.CompletedProcess(cmd, rc, out if capture else None, err)
+
+    def phenix(self, *a, check=True, capture=False):
+        name = a[2].split("/", 1)[1]
+        out = json.dumps(self.exps.get(name, {}))
+        return self._done(a, self.phenix_rc, out, self.phenix_err, check, capture)
+
+    def run(self, cmd, check=True, capture=False):
+        out = self.ovs.get(tuple(cmd[-2:]), "[]")
+        return self._done(cmd, self.ovs_rc, out, self.ovs_err, check, capture)
+
+
+def _mirror_rows(settings, exps, **kw):
+    from burger.probes import mirror_subnet
+
+    res = resolved(settings, "main")
+    exps = {res.board.exp: exps.pop("main"), **exps}
+    return mirror_subnet.run(_StrictMirrorHost(exps, **kw), settings, res, {})
+
+
+_GRE = {("grePort", "type"): "gre", ("grePort", "options:remote_ip"): '"10.0.0.254"'}
+
+
+def _checks(rows):
+    return {r.check: (r.verdict, r.reason) for r in rows}
+
+
+def test_mirror_subnet_phenix_failure_says_why(settings):
+    from burger.probes import mirror_subnet
+
+    res = resolved(settings, "main")
+    for err, want in (
+        (" boom ", "boom"),
+        (None, ""),
+        ("x" * 300 + "tail", ("x" * 300 + "tail")[-200:]),
+    ):
+        host = _StrictMirrorHost({}, phenix_rc=1, phenix_err=err)
+        with pytest.raises(BurgerError) as e:
+            mirror_subnet.run(host, settings, res, {})
+        assert str(e.value) == f"phenix cfg get experiment/{res.board.exp}: {want}"
+
+
+def test_mirror_subnet_status_needs_subnet_and_mirrors(settings):
+    for subnet, mirrors in (("10.0.0.0/24", {}), ("", {"monitor": {}})):
+        exp = _mirror_exp("10.0.0.254")
+        exp["status"]["apps"]["mirror"] = {"subnet": subnet, "mirrors": mirrors}
+        rows = _mirror_rows(settings, {"main": exp})
+        assert _checks(rows)["post-start status"] == (
+            "FAIL",
+            f"no mirror app status (subnet {subnet!r}, {len(mirrors)} mirrors): "
+            "post-start failed without failing the stage",
+        )
+
+
+def test_mirror_subnet_subnet_with_host_bits_is_accepted(settings):
+    exp = _mirror_exp("10.0.0.254", "10.0.0.5/24")
+    other = _mirror_exp("10.9.9.254")
+    other["status"]["apps"]["mirror"] = {"subnet": "10.9.9.7/24", "mirrors": {}}
+    rows = _mirror_rows(settings, {"main": exp, "other": other}, ovs=dict(_GRE))
+    assert _checks(rows)["subnet unique"] == ("ok", "")
+
+
+def test_mirror_subnet_clash_with_started_experiment_status(settings):
+    exp = _mirror_exp("10.0.0.254", "10.0.0.0/24")
+    other = _mirror_exp("10.5.5.254")
+    other["status"]["apps"]["mirror"] = {"subnet": "10.0.0.0/25", "mirrors": {}}
+    rows = _mirror_rows(settings, {"main": exp, "other": other}, ovs=dict(_GRE))
+    assert _checks(rows)["subnet unique"] == (
+        "FAIL",
+        "10.0.0.0/24 also used by other",
+    )
+
+
+def test_mirror_subnet_tolerates_sparse_stored_experiments(settings):
+    exp = _mirror_exp("10.0.0.254", "10.0.0.0/24")
+    sparse = [
+        {},
+        {"spec": {"topology": None, "scenario": None}, "status": None},
+        {"spec": {"topology": {"nodes": [{}]}}, "status": {"apps": None}},
+        {"status": {"apps": {"mirror": None}}},
+    ]
+    exps = {"main": exp, **{f"s{i}": s for i, s in enumerate(sparse)}}
+    rows = _mirror_rows(settings, exps, ovs=dict(_GRE))
+    assert _checks(rows)["subnet unique"] == ("ok", "")
+
+
+def test_mirror_subnet_topology_lookup_skips_wrong_interface_and_bare_nodes(settings):
+    exp = _mirror_exp("10.0.0.254", "10.0.0.0/24")
+    nodes = exp["spec"]["topology"]["nodes"]
+    nodes.insert(0, {"network": {"interfaces": []}})  # no general
+    nodes[1]["network"]["interfaces"] = [
+        {"name": "other", "address": "10.7.7.1", "mask": 24},  # wrong name, has address
+        {"name": "mirror"},  # right name, no address
+        {"name": "mirror", "address": "10.0.0.254"},  # default mask
+    ]
+    other = _mirror_exp("10.0.0.2")
+    other["spec"]["topology"]["nodes"][0]["network"]["interfaces"] = [
+        {"name": "other", "address": "10.0.0.1", "mask": 24},
+        {"name": "mirror"},
+    ]
+    rows = _mirror_rows(settings, {"main": exp, "other": other}, ovs=dict(_GRE))
+    assert _checks(rows) == {
+        "post-start status": ("ok", ""),
+        "gre port monitor": ("ok", ""),
+        "target address monitor": ("ok", ""),
+        "subnet unique": ("ok", ""),
+    }
+
+
+def test_mirror_subnet_gre_port_needs_type_remote_and_clean_error(settings):
+    exp = _mirror_exp("10.0.0.254", "10.0.0.0/24")
+    cases = {
+        "type": {**_GRE, ("grePort", "type"): "internal"},
+        "remote": {**_GRE, ("grePort", "options:remote_ip"): '"10.0.0.9"'},
+        "error": {**_GRE, ("grePort", "error"): '"nope"'},
+    }
+    for what, ovs in cases.items():
+        rows = _checks(_mirror_rows(settings, {"main": exp}, ovs=ovs))
+        verdict, reason = rows["gre port monitor"]
+        assert verdict == "FAIL", what
+        assert reason.startswith("port grePort: type "), what
+    assert _checks(_mirror_rows(settings, {"main": exp}, ovs=dict(_GRE)))["gre port monitor"] == (
+        "ok",
+        "",
+    )
+    assert _checks(_mirror_rows(settings, {"main": exp}, ovs={**_GRE, ("grePort", "error"): ""}))[
+        "gre port monitor"
+    ] == ("ok", "")
+
+
+def test_mirror_subnet_ovs_failure_is_reported_in_the_reason(settings):
+    exp = _mirror_exp("10.0.0.254", "10.0.0.0/24")
+    for err, shown in ((" no such port ", "<no such port>"), (None, "<>")):
+        rows = _checks(_mirror_rows(settings, {"main": exp}, ovs_rc=1, ovs_err=err))
+        assert rows["gre port monitor"] == (
+            "FAIL",
+            f"port grePort: type {shown}, remote_ip {shown}, want 10.0.0.254, error {shown}",
+        )
+
+
+def test_mirror_subnet_target_address_must_match_status_ip_and_subnet(settings):
+    ovs = {
+        ("grePort", "type"): "gre",
+        ("grePort", "options:remote_ip"): '"10.0.0.254"',
+    }
+    # topology address differs from the status ip, which is inside the subnet
+    exp = _mirror_exp("10.0.0.7", "10.0.0.0/24", ip="10.0.0.254")
+    rows = _checks(_mirror_rows(settings, {"main": exp}, ovs=ovs))
+    assert rows["target address monitor"] == (
+        "FAIL",
+        "topology 10.0.0.7/24, status ip 10.0.0.254, subnet 10.0.0.0/24",
+    )
+    # address and status ip agree but sit outside the status subnet
+    exp = _mirror_exp("10.9.0.254", "10.0.0.0/24")
+    rows = _checks(_mirror_rows(settings, {"main": exp}, ovs=ovs))
+    assert rows["target address monitor"][0] == "FAIL"
+    # no topology address at all for the mirrored VM
+    exp = _mirror_exp("10.0.0.254", "10.0.0.0/24")
+    exp["spec"]["topology"]["nodes"][0]["network"]["interfaces"] = []
+    rows = _checks(_mirror_rows(settings, {"main": exp}, ovs=ovs))
+    assert rows["target address monitor"] == (
+        "FAIL",
+        "topology none, status ip 10.0.0.254, subnet 10.0.0.0/24",
+    )
