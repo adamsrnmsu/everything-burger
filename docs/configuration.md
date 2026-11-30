@@ -21,4 +21,4 @@
 | `BURGER_VM_PASSWORD` | unset | root password of the `bennu.qc2` image, for the `ssh` switchboard only. It ends up in the rendered `scenario.json`, so keep it a lab-only value |
 
 Fixed: upstream repos are `sandialabs/*`, PRs merge onto `main`, and the
-topologies (waterway, soap) come from the topologies repo's `main`.
+topologies (waterway, soap, mitm) come from the topologies repo's `main`.

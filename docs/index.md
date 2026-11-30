@@ -11,10 +11,11 @@ the SCORCH components still do what they promise?*
 switchboard ──▶ merge PRs onto main ──▶ build + install ──▶ topology + SCORCH pipeline ──▶ checks ──▶ pass/fail table + report
 ```
 
-- A **[switchboard](switchboards.md)** picks a **route** (waterway, soap, or your
-  own rig), the **PRs** to merge, and which **items** are on.
+- A **[switchboard](switchboards.md)** picks a **route** (a range such as waterway,
+  soap or mitm, an arm64 range, or your own rig), the **PRs** to merge, and which
+  **items** are on.
 - An **[item](items.md)** is one YAML file per SCORCH component, phēnix app or
-  bennu behavior: its configuration, the routes it supports, and the
+  health check: its configuration, the routes it supports, and the
   **[checks](checks.md)** that say what a pass means. Items double as
   documentation: read one to learn how the component is set up and what it
   leaves behind.

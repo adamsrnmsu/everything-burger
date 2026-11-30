@@ -6,7 +6,7 @@ type: __NAME__          # the app name in the scenario
 about: >
   Instructions for the next person: what the app does to the experiment and
   how its verify checks prove it worked.
-routes: []              # waterway, soap, site; empty = validate-only (never run)
+routes: []              # route names (routes/*.yaml); empty = validate-only (never run)
 # expect_nodes: {rtu-9: [/etc/x]}   # validate-only: {hostname: [injection dst]}, the nodes configure must add (an app that creates VMs)
 config: {}              # scenario app metadata
 hosts: []               # [{hostname: monitor, metadata: {interface: mirror}}]

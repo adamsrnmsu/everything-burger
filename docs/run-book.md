@@ -62,8 +62,9 @@ on the board (a file in the temp directory, so it holds on a VM mount too), and 
 second command on the same board fails at once with
 `switchboard '<name>' is busy: pid <n>: burger <args>`. Other boards are free.
 
-Every switchboard also gets a `health` run: a SCORCH `cc` component whose
-checks (the `vm` checks of the `bennu/*` items) run inside the VMs: that
+Every switchboard also gets a `health` run: a SCORCH `cc` component that runs
+the `vm` checks of every non-advisory item on the board (the `health/*` items and
+any other item with `vm` checks) inside the VMs. On the bennu ranges that means
 `bennu-field-deviced`, the Simulink provider and solver are running, that each
 RTU can query the provider, that the installed bennu is the version the
 switchboard built, and (with the Windows nodes) that something is polling

@@ -64,7 +64,7 @@ named check, then the in-VM logs above. Then `scorch <board>` again, or raise
   (main plus every open PR), or to a per-PR board. Give items that need it
   `requires: {apps_prs: [N]}`. When a PR merges, remove both and move its items
   to `main.yaml`.
-- New item: `./burger new scorch|app|bennu <name>`, switch it on in a board,
+- New item: `./burger new scorch|app|health <name>`, switch it on in a board,
   then `./burger check <board>`.
 - cc commands: minimega expands a bare `$name`, and SCORCH eats `${...}`. Keep
   `$` out of rendered commands (`docs/integration-notes.md`).

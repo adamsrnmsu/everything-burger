@@ -6,7 +6,7 @@ come up and does SCORCH still run?*
 
 A **switchboard** (`switchboards/<name>.yaml`) names a route, the PRs to merge
 onto upstream `main`, and the **items** to switch on. Items are small YAML
-files (`components/`, `apps/`, `bennu/`), each with its SCORCH config and the
+files (`components/`, `apps/`, `health/`; see the [glossary](docs/glossary.md)), each with its config and the
 **checks** that say what a pass means. burger merges the PR heads, installs
 the result into phēnix, stands up a copy of the route's topology with a
 SCORCH pipeline, and checks the results. Switchboards exist because some PRs

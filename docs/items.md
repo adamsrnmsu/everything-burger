@@ -1,14 +1,16 @@
 # Items
 
-An item is one YAML file: `components/` (SCORCH components), `apps/` (phēnix
-apps added to the scenario) or `bennu/` (in-VM checks and bennu config). The
+An item is one YAML file: `components/` (kind `scorch`, SCORCH components), `apps/`
+(kind `app`, phēnix apps added to the scenario) or `health/` (kind `health`, checks
+run inside the VMs by the health run, with no config of their own). The
+[glossary](glossary.md) has the terms. The
 fields, with comments, are in the template `burger new` copies. The ones
 that matter: `about` (what it does and what a pass means), `routes` (where it
 runs), `stages`, `holds`, `background`, `advisory` (failures do not fail the
 board), `expect_error` (a regex the component's failure must match: that is the pass; any other outcome, `sys.exit` included, fails), `expect_invalid` (a regex: the config must be *rejected*, see below), `config` (SCORCH metadata exactly as phenix-apps expects), `requires`
 and `verify`. `{route.<key>}` in an item reads the route file (`rtus`,
-`provider`, `ics_port`). A `waterway:`, `soap:` or `site:` block overrides
-`config` or `verify` for that route.
+`provider`, `ics_port`). A `waterway:`, `soap:`, `site:`, `mitm-arm64:` or
+`waterway-arm64:` block overrides `config` or `verify` for that route.
 
 `tests/test_all.py` checks every item and switchboard: each has an `about`, every
 routed item is on in some board, every `python:` function exists, and a typo in a
@@ -76,7 +78,7 @@ files under about 3x the cap (the wait for output is capped at 50 s); `off` twic
 socket in `/tmp/bennu-<uid>/`, so stock bennu fails with "no log control socket". Files in `/tmp`
 are deleted at the end. The `logctl` board runs it.
 
-`bennu/deb-arm64` is a manifest check for bennu #78 (no VM command). On an arm64 route burger
+`health/deb-arm64` is a manifest check for bennu #78 (no VM command). On an arm64 route burger
 builds the deb natively and records what cpack wrote: `deb_file`, `deb_arch` and `relabel_needed`
 (true when `Architecture` was not `arm64` and burger had to relabel it, the workaround for the
 hard-coded `amd64`). It passes only if `relabel_needed` is false and the file name ends

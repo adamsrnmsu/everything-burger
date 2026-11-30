@@ -6,7 +6,7 @@ type: __NAME__          # the SCORCH component type phenix-apps knows
 about: >
   Instructions for the next person: what this component does, what it leaves
   in the run's output folder, and what a pass means.
-routes: []              # waterway, soap, site; empty = validate-only (never run)
+routes: []              # route names (routes/*.yaml); empty = validate-only (never run)
 stages: [start, stop]   # configure | start | stop | cleanup
 holds: false            # true: blocks `start` for its duration, ordered last
 background: false       # true: polls until stopped; needs a stop stage and a POLLERS type

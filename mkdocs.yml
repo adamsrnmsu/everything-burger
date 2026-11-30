@@ -50,6 +50,7 @@ nav:
       - Items: items.md
       - Checks: checks.md
       - Routes: routes.md
+      - Glossary: glossary.md
   - Results:
       - What verify checks: verify.md
       - Where files go: files.md
