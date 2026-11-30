@@ -23,6 +23,7 @@ verify:
   - port: {host: [rio-cellar, plc-cellar], port: 502}
   # cm-openplc-provision writes this once the runtime reports STATUS:RUNNING.
   - vm: {host: plc-cellar, run: "test -f /var/lib/cm-openplc/provisioned"}
-  - vm: {host: scada-fuxa, run: "pgrep -f /opt/fuxa/server/main.js"}
+  # FUXA sets its process title once it listens, which replaces its command line
+  - vm: {host: scada-fuxa, run: "pgrep -x FUXA"}
   - port: {host: scada-fuxa, port: 1881}
   - vm: {host: scada-fuxa, run: "systemctl is-active --quiet cm-fuxa-provision.service"}

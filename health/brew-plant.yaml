@@ -17,8 +17,9 @@ about: >
   range's files: not yet run on a phēnix host.
 routes: [brew-lite, brew-full]
 # The process test is the range's own (`pgrep -f -- <name>`, unanchored: the federates run
-# as `python -m cherrymountain_sim`, FUXA as `node /opt/fuxa/server/main.js`). SCORCH's cc
-# component runs each command from a script file, so pgrep never sees its own pattern.
+# as `python -m cherrymountain_sim`). SCORCH's cc component runs each command from a script
+# file, so pgrep never sees its own pattern. FUXA sets its process title to FUXA once it
+# listens, which replaces its command line, so it is `pgrep -x FUXA`.
 verify:
   # the simulation: sim-ctl has the broker, the event API, ground truth and the dashboards
   - vm:
@@ -100,7 +101,7 @@ verify:
       host: [scada-fuxa, bas-fuxa]
       run: >-
         miss=;
-        for p in /opt/fuxa/server/main.js; do pgrep -f -- "$p" >/dev/null || miss="$miss $p"; done;
+        pgrep -x FUXA >/dev/null || miss="$miss FUXA";
         for l in 1881; do ss -Hlntu "( sport = :$l )" | grep -q . || miss="$miss :$l"; done;
         systemctl is-active --quiet cm-fuxa-provision.service || miss="$miss cm-fuxa-provision";
         [ -z "$miss" ] || { echo "not up:$miss" >&2; exit 1; }
