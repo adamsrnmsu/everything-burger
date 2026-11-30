@@ -16,7 +16,7 @@ _CLASSIC = {  # first four bytes read little-endian -> file byte order (micro an
     0x4D3CB2A1: ">",
 }
 _SHB, _IDB, _EPB = 0x0A0D0D0A, 1, 6
-_VLAN = (0x8100, 0x88A8)
+_VLAN = (b"\x81\x00", b"\x88\xa8")
 
 
 def _records(data: bytes) -> Iterator[tuple[int, bytes]]:
@@ -59,11 +59,9 @@ def _pcapng(data: bytes) -> Iterator[tuple[int, bytes]]:
 def _ethernet_payload(pkt: bytes) -> bytes:
     """The bytes after the ethertype, VLAN tags skipped; empty unless the ethertype is IPv4."""
     off = 12
-    while len(pkt) >= off + 2 and struct.unpack(">H", pkt[off : off + 2])[0] in _VLAN:
+    while pkt[off : off + 2] in _VLAN:
         off += 4
-    if len(pkt) < off + 2 or struct.unpack(">H", pkt[off : off + 2])[0] != 0x0800:
-        return b""
-    return pkt[off + 2 :]
+    return pkt[off + 2 :] if pkt[off : off + 2] == b"\x08\x00" else b""
 
 
 def _ipv4(link: int, pkt: bytes) -> bytes | None:

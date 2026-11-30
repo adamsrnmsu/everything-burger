@@ -96,11 +96,8 @@ class Probe:
         return _table(res)
 
     def read(self, name: str) -> bytes:
-        res = self.host.run(
-            ["docker", "exec", self.s.mm_ctr, "base64", f"{self.dir}/{name}"],
-            check=False,
-            capture=True,
-        )
+        cmd = ["docker", "exec", self.s.mm_ctr, "base64", f"{self.dir}/{name}"]
+        res = self.host.run(cmd, check=False, capture=True)
         if res.returncode:
             raise BurgerError(f"cannot read {name}: {(res.stderr or res.stdout).strip()}")
         return base64.b64decode(res.stdout)
@@ -159,9 +156,10 @@ class Probe:
         return f"{len(self.frames(f, PCAPNG))} frames, pcapng"
 
     def delete_id(self):
-        names = [self.name("a"), self.name("b")]
-        for n, vm in zip(names, [self.vms[0], self.vms[-1]], strict=True):
-            self.ok("capture pcap vm", vm, "0", n)
+        names = []
+        for kind, vm in (("a", self.vms[0]), ("b", self.vms[-1])):
+            names.append(self.name(kind))
+            self.ok("capture pcap vm", vm, "0", names[-1])
         ids = [(self.listed(n) or [{}])[0].get("id") for n in names]
         if not all(ids):
             raise BurgerError(f"captures not listed: {ids}")
@@ -172,11 +170,11 @@ class Probe:
         return f"id {ids[0]} gone, id {ids[1]} still listed"
 
     def bad_options(self):
-        f = self.name("bad")
+        f, vm = self.name("bad"), self.vms[0]
         cases = {  # the namespace caps snaplen at 65535; vms= is bridge-only; format= is empty
             "snaplen=70000": f"capture pcap namespace {f} snaplen=70000",
-            "vms=": f"capture pcap vm {self.vms[0]} 0 {f} vms=",
-            "format=": f"capture pcap vm {self.vms[0]} 0 {f} format=",
+            "vms=": f"capture pcap vm {vm} 0 {f} vms=",
+            "format=": f"capture pcap vm {vm} 0 {f} format=",
         }
         taken = [o for o, cmd in cases.items() if not self.mm(cmd).returncode]
         if taken:

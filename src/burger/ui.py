@@ -139,10 +139,8 @@ class RunView:
         room = max(1, console.height - len(self.steps) - 4)  # the pane crops from the bottom
         log = Text("\n").join(Text.from_ansi(x) for x in list(self.lines)[-room:])
         layout = Layout()
-        layout.split_column(
-            Layout(Panel(table, title="steps", title_align="left"), size=len(self.steps) + 2),
-            Layout(Panel(log, title="log", title_align="left")),
-        )
+        steps = Layout(Panel(table, title="steps", title_align="left"), size=len(self.steps) + 2)
+        layout.split_column(steps, Layout(Panel(log, title="log", title_align="left")))
         yield layout
 
 

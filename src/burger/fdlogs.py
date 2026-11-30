@@ -191,11 +191,12 @@ def scan_host(hostdir: Path, cfg: dict) -> dict:
     if not mf.is_file():
         return {"error": "no manifest received", "files": [], "procs": []}
     man = json.loads(mf.read_text())
-    files = [
-        scan_file(hostdir / f["name"], f, cfg["flood_bytes_per_min"], cfg["repeat"])
-        for f in man["files"]
-        if "name" in f
-    ]
+    files = []
+    for f in man["files"]:
+        if "name" in f:
+            files.append(
+                scan_file(hostdir / f["name"], f, cfg["flood_bytes_per_min"], cfg["repeat"])
+            )
     top = Counter()
     firsts = {}
     for f in files:

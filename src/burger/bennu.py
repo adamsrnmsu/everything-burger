@@ -192,17 +192,8 @@ def build_bennu(
     _build_deb(host, wt, out, repo, arm64, plat, image)
     if arm64:
         _record_arm64_deb(out, man)
-    version = _docker_run(
-        host,
-        plat,
-        [f"{out}:/out"],
-        image,
-        "dpkg-deb",
-        "-f",
-        "/out/bennu.deb",
-        "Version",
-        capture=True,
-    ).stdout.strip()
+    dpkg = ("dpkg-deb", "-f", "/out/bennu.deb", "Version")
+    version = _docker_run(host, plat, [f"{out}:/out"], image, *dpkg, capture=True).stdout.strip()
     man["bennu"]["deb_version"] = version
     logger.info(f"bennu.deb {version}")
 
@@ -213,16 +204,5 @@ def bennu_check(host, wt: Path) -> None:
     runs."""
     if host.site:  # run.sh builds its image only when the tag is missing: give it ours
         build_dockerfile(host, wt / "docker" / "test", "bennu-verify:22.04-lint")
-    host.run(
-        [
-            "bash",
-            wt / "docker" / "test" / "run.sh",
-            "-s",
-            wt,
-            "build",
-            "smoke",
-            "ctest",
-            "pytest",
-            "gotest",
-        ]
-    )
+    run_sh = wt / "docker" / "test" / "run.sh"
+    host.run(["bash", run_sh, "-s", wt, "build", "smoke", "ctest", "pytest", "gotest"])

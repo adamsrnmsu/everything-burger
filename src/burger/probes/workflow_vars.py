@@ -72,10 +72,8 @@ def _render_rows(host, tmp: str) -> list[Row]:
 
 
 def _config_row(host, tmp: str, name: str) -> Row:
-    made = host.phenix(
-        "config", "create", f"{tmp}/cfg.yml", "-e", "BV_CFG=stored", "--skip-validation",
-        check=False, capture=True,
-    )  # fmt: skip
+    create = ("config", "create", f"{tmp}/cfg.yml", "-e", "BV_CFG=stored", "--skip-validation")
+    made = host.phenix(*create, check=False, capture=True)
     got = host.phenix("config", "get", f"topology/{name}", "-o", "yaml", check=False, capture=True)
     ok = made.returncode == 0 and "cfg: stored" in got.stdout
     return _row("config create -e stores the value", ok, made if made.returncode else got)

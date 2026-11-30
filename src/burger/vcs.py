@@ -310,14 +310,11 @@ def _open_prs(host, slug: str, author: str) -> dict[int, dict]:
     """`author`'s open PRs of slug by number; none without gh or when it fails."""
     if not shutil.which("gh"):
         return {}
-    res = host.run(
-        [
-            *("gh", "pr", "list", "-R", slug, "--author", author, "--state", "open"),
-            *("--json", "number,title,headRefOid,isDraft", "--limit", "100"),
-        ],
-        check=False,
-        capture=True,
-    )
+    cmd = [
+        *("gh", "pr", "list", "-R", slug, "--author", author, "--state", "open"),
+        *("--json", "number,title,headRefOid,isDraft", "--limit", "100"),
+    ]
+    res = host.run(cmd, check=False, capture=True)
     return {p["number"]: p for p in json.loads(res.stdout)} if res.returncode == 0 else {}
 
 

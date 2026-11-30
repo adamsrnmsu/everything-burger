@@ -61,11 +61,8 @@ class Host:
         """One minimega command outside any namespace, via the container.
         `minimega -e` exits 0 when the command fails, printing `Error (<host>): ...` on
         stderr, so such a line makes the returncode 1."""
-        res = self.run(
-            ["docker", "exec", self.s.mm_ctr, "minimega", "-e", " ".join(a)],
-            check=False,
-            capture=True,
-        )
+        cmd = ["docker", "exec", self.s.mm_ctr, "minimega", "-e", " ".join(a)]
+        res = self.run(cmd, check=False, capture=True)
         lines = f"{res.stdout or ''}\n{res.stderr or ''}".splitlines()
         if not res.returncode and any(x.startswith("Error") for x in lines):
             res.returncode = 1
