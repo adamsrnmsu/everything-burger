@@ -479,3 +479,35 @@ def test_only_advisory_items_get_a_health_component_and_only_when_it_ran(setting
     rows = v._health_rows(res, MAN, status, {})  # no ("health", "start"): that run never ran
     assert {r.item for r in rows} == {"otsim"}
     assert v._health_rows(res, MAN, {}, {}) == []
+
+
+def test_models_yaml_lists_only_the_scorch_items(settings, monkeypatch, tmp_path):
+    res, _ = setup(settings, monkeypatch, name="integrate")
+    v.models_yaml(res, tmp_path / "m.yaml", "/stage")
+    got = [c["name"] for c in yaml.safe_load((tmp_path / "m.yaml").read_text())["components"]]
+    every = [*res.items, *res.validate_only]
+    assert any(i.kind != "scorch" for i in every)
+    assert got == [i.name for i in every if i.kind == "scorch"]
+
+
+def test_report_topologies_line_names_the_pin_or_the_site_route_and_linux_only(
+    settings, monkeypatch
+):
+    res, _ = setup(settings, monkeypatch)
+    man = MAN | {"synced": "t"}
+    pinned = v.render_report(res, man, {"linux_only": False}, [])
+    assert f"- topologies: `{'d' * 10}`\n" in pinned
+    unpinned = v.render_report(res, man | {"topologies": None}, {"linux_only": True}, [])
+    assert "- topologies: `site route` (linux-only)\n" in unpinned
+
+
+def test_report_ends_with_pass_when_nothing_fails_and_counts_failures_otherwise(
+    settings, monkeypatch
+):
+    res, _ = setup(settings, monkeypatch)
+    man = MAN | {"synced": "t"}
+    assert v.render_report(res, man, {"linux_only": False}, []).endswith("\n**PASS**\n")
+    two = [Row("a", "b", "FAIL", "x", []), Row("a", "c", "FAIL", "y", [])]
+    assert v.render_report(res, man, {"linux_only": False}, two).endswith(
+        "\n**FAIL**: 2 failing check(s)\n"
+    )

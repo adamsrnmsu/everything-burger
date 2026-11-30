@@ -856,3 +856,51 @@ def test_warn_other_experiments_is_quiet_when_none_runs(settings, messages):
     host.api_responses["/experiments"] = {"experiments": [{"name": "ebwes-x", "running": True}]}
     experiment.warn_other_experiments(host, "ebwes-x")
     assert not [m for lvl, m in messages if lvl == "WARNING"]
+
+
+class SlowToDrain(StuckMinimega):
+    """minimega whose `clear namespace` always exits 0, but the VMs go only on the second try."""
+
+    def __init__(self, settings):
+        super().__init__(settings, fails=0)
+        self.clears = 0
+
+    def run(self, cmd, **kw):
+        if " ".join(cmd).endswith("clear namespace ebwes-baseline"):
+            self.calls.append(cmd)
+            self.clears += 1
+            if self.clears > 1:
+                self.vms = []
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        return super().run(cmd, **kw)
+
+
+def test_a_clear_that_exits_zero_but_leaves_vms_is_tried_again_not_trusted(settings, monkeypatch):
+    monkeypatch.setattr(experiment.time, "sleep", lambda s: None)
+    host = SlowToDrain(settings)
+    experiment.verify_torn_down(host, "ebwes-baseline")
+    assert host.vms == []
+    assert not any("kill all" in " ".join(c) for c in host.calls)
+
+
+def test_protonuke_copy_failing_is_the_protonuke_error_not_a_raw_command_failure(
+    settings, tmp_path
+):
+    r = res(settings)
+    r = dataclasses.replace(r, requires=dataclasses.replace(r.requires, protonuke_nodes=["rtu-1"]))
+    host = StrictHost(
+        {f"docker cp {settings.mm_ctr}:/opt/minimega/bin/protonuke": _cp(1)}, settings
+    )
+    with pytest.raises(BurgerError, match=r"requires\.protonuke needs protonuke"):
+        experiment._stage_startup(r, settings, host, {}, tmp_path)
+
+
+def test_warn_other_experiments_counts_a_vm_without_cpus_as_zero(settings, messages):
+    host = FakeHost(settings=settings)
+    host.api_responses["/experiments"] = {
+        "experiments": [
+            {"name": "other", "running": True, "vms": [_vm(None), _vm(3), {"name": "w"}]}
+        ]
+    }
+    experiment.warn_other_experiments(host, "ebwes-x")
+    assert "other (3 VMs, 3 vCPUs)" in next(m for lvl, m in messages if lvl == "WARNING")

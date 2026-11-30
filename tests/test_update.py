@@ -7,7 +7,7 @@ import pytest
 from burger import update
 from burger.cli import main
 from burger.config import BurgerError
-from tests.fakes import FakeHost, StrictHost
+from tests.fakes import FakeHost, StrictHost, watch_loud
 
 
 def cp(out="", rc=0):
@@ -929,3 +929,16 @@ def test_dry_put_says_where_it_would_copy(settings):
 
 def test_main_board_is_not_linux_only(settings):
     assert update.main_board(settings).board.linux_only is False
+
+
+def test_polling_phenix_prints_nothing_to_the_terminal():
+    h = StrictHost({"docker exec phenix phenix": cp("v1\n")})
+    loud = watch_loud(h)
+    update.wait_phenix(h, 20)
+    assert h.calls and loud == []
+
+
+def test_container_labels_reads_the_json_and_an_unknown_container_has_none():
+    ok = StrictHost({"docker inspect": cp('{"a": "b"}\n')})
+    assert update.container_labels(ok, "x") == {"a": "b"}
+    assert update.container_labels(StrictHost({"docker inspect": cp(rc=1)}), "x") == {}

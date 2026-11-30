@@ -335,3 +335,32 @@ def test_caldera_agent_journal_check_needs_the_marker(settings, journal, out):
         ["sh", "-c", f"awk {awk[4:]}"], input=journal, capture_output=True, text=True
     )
     assert got.stdout.strip() == out
+
+
+def _app_with_config(settings, tmp_path, config):
+    (tmp_path / "apps").mkdir(exist_ok=True)
+    (tmp_path / "apps" / "zz.yaml").write_text(
+        f"name: x\nkind: app\ntype: x\nroutes: []\nconfig: {{k: '{config}'}}\n"
+    )
+    return load_item("apps/zz", dataclasses.replace(settings, root=tmp_path))
+
+
+def test_a_route_token_is_replaced_by_its_value_or_element(settings, tmp_path):
+    soap = load_route("soap", settings)
+    item = _app_with_config(settings, tmp_path, "{route.rtus[1]}:{route.ics_port}")
+    assert resolve_item(item, soap, None).config == {"k": "rtu-2:20000"}
+
+
+def test_an_unknown_route_token_names_the_route_the_key_and_the_token(settings, tmp_path):
+    item = _app_with_config(settings, tmp_path, "{route.nope}")
+    with pytest.raises(BurgerError) as e:
+        resolve_item(item, load_route("soap", settings), None)
+    assert str(e.value) == "route 'soap' has no value 'nope' (used as {route.nope})"
+
+
+@pytest.mark.parametrize("token", ["{route.rtus[9]}", "{route.ics_port[0]}"])
+def test_a_route_token_index_that_does_not_exist_names_the_token(settings, tmp_path, token):
+    item = _app_with_config(settings, tmp_path, token)
+    with pytest.raises(BurgerError) as e:
+        resolve_item(item, load_route("soap", settings), None)
+    assert str(e.value) == f"route 'soap': {token} is out of range"

@@ -450,3 +450,22 @@ def test_py_reason_survives_unreadable_hashes_and_names_what_each_side_has(setti
     assert f"imports {'b' * 12}," in reason and f"container has {'a' * 12};" in reason
     same = StrictHost({sha: cp("a" * 64 + "  f\n"), theirs: cp("a" * 64 + "\n")}, settings)
     assert minimega._py_reason(same, settings, "b") == ""
+
+
+def test_install_py_makes_missing_work_directories_before_copying_into_them(settings, tmp_path):
+    deep = dataclasses.replace(settings, work=tmp_path / "not" / "yet")
+    host = mm_host(deep, cls=StrictMmHost)
+    minimega._install_py(host, deep)
+    assert (deep.work / "minimega").is_dir()
+    assert any(f"phenix:{PY_AT}" in c for c in joined(host))
+
+
+def test_leaving_a_swap_logs_that_the_container_now_runs_stock(settings, messages):
+    host = mm_host(settings, SHA)
+    minimega.ensure(host, settings, None)
+    assert ("INFO", "minimega container 'minimega' now runs stock") in messages
+
+
+def test_entering_a_swap_logs_the_image_the_container_now_runs(settings, messages):
+    minimega.ensure(mm_host(settings), settings, SHA)
+    assert ("INFO", f"minimega container 'minimega' now runs {TAG}") in messages
