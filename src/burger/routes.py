@@ -16,6 +16,7 @@ _FIELDS = {
     "ics_port",
     "ics_iface",
     "image_map",
+    "arm64_base",
     "linux_poller",
     "minimega_layer",
     "phenix_sed",
@@ -37,6 +38,9 @@ class Route:
     # image_map renames the images of nodes burger injects (kali.qc2 -> kali-arm64.qc2); a
     # route with one is an arm64 range, so those nodes also get the arm64 hardware block.
     image_map: dict[str, str] = field(default_factory=dict)
+    # The range's own nodes need the arm64 hardware block too (its topology was written for
+    # amd64, such as CherryMountain Brewery's), not only the nodes burger injects.
+    arm64_base: bool = False
     unset: list[str] = field(default_factory=list)
     # The Modbus poller (OPC) is a Linux VM, so checks marked `windows: true` on its traffic
     # still run under --linux-only.
@@ -58,14 +62,20 @@ class Route:
         return bool(self.image_map)
 
 
+def _check_needs(path: Path, doc: dict) -> None:
+    if doc.get("injects") and not doc.get("base"):
+        raise BurgerError(f"{path}: injects needs base (a phēnix workflow directory's files)")
+    if doc.get("arm64_base") and not doc.get("image_map"):
+        raise BurgerError(f"{path}: arm64_base needs image_map (the range's -arm64 images)")
+
+
 def load_route(name: str, settings: Settings) -> Route:
     path = ROUTES_DIR / f"{name}.yaml"
     if not path.is_file():
         known = ", ".join(sorted(p.stem for p in ROUTES_DIR.glob("*.yaml")))
         raise BurgerError(f"no route '{name}' (known: {known})")
     doc, unset = load_yaml(path, _FIELDS)
-    if doc.get("injects") and not doc.get("base"):
-        raise BurgerError(f"{path}: injects needs base (a phēnix workflow directory's files)")
+    _check_needs(path, doc)
     files = doc.get("files")
     return Route(
         name=name,
@@ -74,6 +84,7 @@ def load_route(name: str, settings: Settings) -> Route:
         base=doc.get("base"),
         values={k: doc[k] for k in ("rtus", "provider", "ics_port", "ics_iface") if k in doc},
         image_map=doc.get("image_map") or {},
+        arm64_base=bool(doc.get("arm64_base")),
         linux_poller=bool(doc.get("linux_poller")),
         minimega_layer=doc.get("minimega_layer"),
         phenix_sed=doc.get("phenix_sed"),

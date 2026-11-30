@@ -9,7 +9,7 @@ about: >
   (10.20.10.10 in ci, 10.20.30.10 in lite and full): plc-utilities reads the same port
   for its interlocks. Advisory until a live run confirms both clients keep their
   connection open between polls: the range's own check only opens a connection.
-routes: [brew-ci, brew-lite, brew-full]
+routes: [brew-ci, brew-ci-arm64, brew-lite, brew-full]
 advisory: true
 verify:
   - port: {host: rio-cellar, port: 502, state: established}

@@ -272,6 +272,17 @@ reads it from a checkout, and the rig needs what the range's own `USER_GUIDE.md`
 ./burger run brew-full --timeout 3600 --settle 3600
 ```
 
+On an arm64 rig, build the four `brew-ci` images in the range's checkout
+(`tools/arm64/build.sh <name> /phenix/images` for `cm-sim`, `cm-otsim`, `cm-openplc`,
+`cm-fuxa`). If the phēnix container is not the range's own image, install the range's
+apps into it (`docker exec phenix python3 -m pip install --break-system-packages --no-deps
+--no-build-isolation /phenix/brew/apps`, the clone's `apps/`). Then use the `brew-ci-arm64` route:
+
+```bash
+./burger preflight --route brew-ci-arm64 --linux-only
+./burger run brew-ci --route brew-ci-arm64 --linux-only
+```
+
 The larger variants boot and settle slower than the 900 s defaults of `--timeout` and
 `--settle` allow for; the values above are a first guess. A health attempt is 11 cc
 commands on `brew-ci`, 52 on `brew-lite` and 64 on `brew-full`. The scenario keeps its

@@ -181,3 +181,10 @@ def test_injects_needs_base(tmp_path, monkeypatch, settings):
     (tmp_path / "x.yaml").write_text("topology_dir: x\nfiles: [t.yaml, s.yaml]\ninjects: /i\n")
     with pytest.raises(BurgerError, match=r"x\.yaml: injects needs base"):
         load_route("x", settings)
+
+
+def test_arm64_base_needs_image_map(tmp_path, monkeypatch, settings):
+    monkeypatch.setattr(routes, "ROUTES_DIR", tmp_path)
+    (tmp_path / "x.yaml").write_text("topology_dir: x\nfiles: [t.yaml, s.yaml]\narm64_base: true\n")
+    with pytest.raises(BurgerError, match="arm64_base needs image_map"):
+        load_route("x", settings)

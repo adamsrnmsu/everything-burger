@@ -498,3 +498,17 @@ def test_a_base_route_without_injects_goes_to_phenix_as_it_is(settings, monkeypa
         {"name": "vrouter", "fromScenario": "stored"},
         {"name": "mirror", "metadata": {"mirrorBridge": "site-br", "note": "${BRANCH_NAME}"}},
     ]
+
+
+def test_arm64_base_maps_base_nodes(settings):
+    """brew-ci on brew-ci-arm64: the range's own nodes get the arm64 hardware and images."""
+    r = res(settings, "brew-ci", route_name="brew-ci-arm64")
+    topo, _ = render(r, copy.deepcopy(man_for(r.board)), None, STAGE, settings)
+    nodes = topo["spec"]["nodes"]
+    assert {n["general"]["hostname"] for n in nodes} >= {"sim-ctl", "plc-cellar", "scada-fuxa"}
+    for n in nodes:
+        assert n["hardware"]["cpu"] == "host"
+        assert n["advanced"]["machine"] == "virt"
+        for d in n["hardware"]["drives"]:
+            assert d["image"].endswith("-arm64.qc2")
+            assert (d["interface"], d["inject_partition"]) == ("virtio", 2)

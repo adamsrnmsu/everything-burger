@@ -11,6 +11,7 @@ can ask of it.
 | `site` | `BURGER_SITE_TOPOLOGY` and `BURGER_SITE_SCENARIO` | your own rig; never rewritten or copied |
 | `waterway-arm64` | `BURGER_ARM64_RANGE` (default `/Users/ryanadams/git/phenix-waterway-range`), `topologies/waterway-arm64/` | Apple Silicon rig; never rewritten or copied; images are the route's `images` list, so use `burger preflight --route waterway-arm64 --linux-only`; board `arm64` |
 | `brew-ci`, `brew-lite`, `brew-full` | `BURGER_BREW` (default `/phenix/topologies/cherrymountain-brewery`), `phenix-configs/topology-<variant>.yml` and `scenario-<variant>.yml` | the CherryMountain Brewery (GhostofGoes/brew), a range with no bennu: 5, 37 and 44 VMs; a [workflow directory](#workflow-directory-routes), never rewritten or copied; its own images, so `burger preflight --route brew-ci`; boards of the same names, see the [run book](run-book.md#the-cherrymountain-brewery-routes) |
+| `brew-ci-arm64` | as `brew-ci` | `brew-ci` on an arm64 rig: the range's `-arm64` images (built with the range's `tools/arm64/build.sh`) and `arm64_base`; `burger run brew-ci --route brew-ci-arm64 --linux-only` |
 | `mitm-arm64` | `BURGER_ARM64_RANGE`, `topologies/mitm-arm64/` | the `mitm` route on the arm64 range (kali-arm64 attacker; the Malcolm `blue` node is dropped); run a board on it with `burger check ettercap --route mitm-arm64` |
 
 ## arm64 routes
@@ -19,6 +20,8 @@ A route with an `image_map` is an arm64 range. Nodes burger injects (attacker,
 monitor, trafficgen, caldera) get the mapped image (`kali.qc2` to
 `kali-arm64.qc2`, and so on) and the hardware block the range's topologies use
 (`cpu: host`, `machine: virt`, AAVMF firmware, xhci USB, `inject_partition: 2`).
+With `arm64_base: true` the range's own nodes get them too, for a range whose
+topology was written for amd64 (`brew-ci-arm64`); `arm64_base` needs an `image_map`.
 Every board command takes `--route <name>` to run the board on a route other
 than its own (the item must list the route in `routes:`); pass it on each step
 you run by hand. `goart` comes from `assets/art/goart-arm64` on these routes

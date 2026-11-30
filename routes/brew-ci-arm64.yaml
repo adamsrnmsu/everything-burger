@@ -1,0 +1,20 @@
+# CherryMountain Brewery's ci variant (see brew-ci.yaml) on an arm64 rig: the same workflow
+# directory, booted from arm64 builds of the range's images. Build them in the brew checkout
+# with tools/arm64/build.sh <name> /phenix/images for cm-sim, cm-otsim, cm-openplc and cm-fuxa.
+# The range's topology is written for amd64, so every node of it gets the arm64 hardware
+# block (arm64_base), not only the nodes burger injects.
+base:
+  topology: ${BURGER_BREW:-/phenix/topologies/cherrymountain-brewery}/phenix-configs/topology-ci.yml
+  scenario: ${BURGER_BREW:-/phenix/topologies/cherrymountain-brewery}/phenix-configs/scenario-ci.yml
+injects: ${BURGER_BREW:-/phenix/topologies/cherrymountain-brewery}/phenix-injects
+images:
+  - cm-sim-arm64.qc2
+  - cm-otsim-arm64.qc2
+  - cm-openplc-arm64.qc2
+  - cm-fuxa-arm64.qc2
+image_map:
+  cm-sim.qc2: cm-sim-arm64.qc2
+  cm-otsim.qc2: cm-otsim-arm64.qc2
+  cm-openplc.qc2: cm-openplc-arm64.qc2
+  cm-fuxa.qc2: cm-fuxa-arm64.qc2
+arm64_base: true

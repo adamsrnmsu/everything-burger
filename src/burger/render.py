@@ -649,6 +649,9 @@ def render(
     topo, scen = _load_docs(route, topology_dir, res.board.exp)
     nodes = topo["spec"]["nodes"]
     _drop_nodes(res, nodes, scen)
+    if route.arm64_base:
+        for n in nodes:
+            arm64_node(n, route.image_map)
     _add_nodes(route, res.requires, nodes)
     _rename_mgmt_vlan(nodes, res.requires.mgmt_vlan)
     _check_hosts(res, nodes, route.bennu_nodes if man.get("bennu") else [])

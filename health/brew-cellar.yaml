@@ -12,7 +12,7 @@ about: >
   The scenario's ntp, vrouter and soh apps are phēnix core, so they come from the
   range's phēnix image, not the build under test, and nothing here checks time sync.
   Written from the range's files: not yet run on a phēnix host.
-routes: [brew-ci, brew-lite, brew-full]
+routes: [brew-ci, brew-ci-arm64, brew-lite, brew-full]
 verify:
   - process: {host: sim-ctl, name: helics_broker}
   - port: {host: sim-ctl, port: 23404}
