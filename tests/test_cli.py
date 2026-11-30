@@ -1242,3 +1242,49 @@ def test_service_rows_probe_the_phenix_cli_quietly(settings):
         c.endswith("phenix version") for c in host.calls and [" ".join(x) for x in host.calls]
     )
     assert not [c for c in loud if c.endswith("phenix version")]
+
+
+def test_guest_rows_probe_pip_and_the_miniccc_file_quietly(settings):
+    host = StrictHost({}, settings)
+    loud = watch_loud(host)
+    cli._guest_rows(host, settings, lambda *a, **k: None)
+    assert any(c[-2:] == ["pip", "--version"] for c in host.calls)
+    assert not [c for c in loud if "pip --version" in c]
+
+
+def test_service_rows_probe_minimega_quietly(settings):
+    host = StrictHost({}, settings)
+    host.api_responses = {"/experiments": {}}
+    loud = watch_loud(host)
+    cli._service_rows(host, settings, lambda *a, **k: None)
+    assert any(c[-3:] == ["phenix", "mm", "version"] for c in host.calls)
+    assert not [c for c in loud if c.endswith("mm version")]
+
+
+def test_a_board_starts_its_run_log_unless_told_not_to(settings):
+    cli._board(settings, "baseline", False)
+    assert (settings.work / "baseline" / "burger.log").is_file()
+    cli._board(settings, "pybennu", False, log=False)
+    assert not (settings.work / "pybennu" / "burger.log").exists()
+
+
+def test_a_step_without_a_linux_only_flag_runs_the_full_board(settings, monkeypatch):
+    """bennu-check has no --linux-only and is not read from the state file."""
+    _spy_steps(monkeypatch)
+    seen = []
+    real = cli._board
+    monkeypatch.setattr(cli, "_board", lambda s, n, lo, **k: seen.append(lo) or real(s, n, lo, **k))
+    (settings.work / "baseline").mkdir()
+    (settings.work / "baseline" / "state.json").write_text('{"linux_only": true}')
+    monkeypatch.setattr(cli.vcs, "load_manifest", lambda s, n: {"bennu": {"sha": "c" * 40}})
+    assert _step_main(monkeypatch, settings, "bennu-check", "baseline") == 0
+    assert seen == [False]
+
+
+def test_render_offline_renders_the_synced_topology_tree(settings, topologies, monkeypatch):
+    res = cli._board(settings, "pybennu", False, log=False)
+    rd = settings.work / "pybennu"
+    rd.mkdir(exist_ok=True)
+    (rd / res.route.topology_dir).symlink_to(topologies / res.route.topology_dir)
+    monkeypatch.setattr(cli.vcs, "load_manifest", lambda s, n: cli._synthetic_manifest(res.board))
+    cli._render_offline(SimpleNamespace(linux_only=False, route=None), settings, "pybennu")
