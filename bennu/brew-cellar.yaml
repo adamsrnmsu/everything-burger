@@ -1,0 +1,28 @@
+name: brew-cellar
+kind: bennu
+type: brew-cellar
+about: >
+  The cellar slice of the CherryMountain Brewery (GhostofGoes/brew), which all three
+  variants have: the HELICS broker on sim-ctl, the cellar process federate on
+  sim-process, the ot-sim remote I/O on rio-cellar serving Modbus, the OpenPLC
+  runtime on plc-cellar with its program provisioned and running, and FUXA on
+  scada-fuxa with its project imported. The checks are the range's own state-of-health
+  expectations (the soh app in its ci scenario) as cc commands, so a pass means the
+  helics and ot-sim apps of the build under test configured a range that is not bennu.
+  The scenario's ntp, vrouter and soh apps are phēnix core, so they come from the
+  range's phēnix image, not the build under test, and nothing here checks time sync.
+  Written from the range's files: not yet run on a phēnix host.
+routes: [brew-ci, brew-lite, brew-full]
+verify:
+  - process: {host: sim-ctl, name: helics_broker}
+  - port: {host: sim-ctl, port: 23404}
+  # Runs as `python -m cherrymountain_sim`, so the anchored process check cannot see it.
+  - vm: {host: sim-process, run: "pgrep -f cherrymountain_sim"}
+  - process: {host: rio-cellar, name: ot-sim-cpu-module}
+  - process: {host: rio-cellar, name: ot-sim-modbus-module}
+  - port: {host: [rio-cellar, plc-cellar], port: 502}
+  # cm-openplc-provision writes this once the runtime reports STATUS:RUNNING.
+  - vm: {host: plc-cellar, run: "test -f /var/lib/cm-openplc/provisioned"}
+  - vm: {host: scada-fuxa, run: "pgrep -f /opt/fuxa/server/main.js"}
+  - port: {host: scada-fuxa, port: 1881}
+  - vm: {host: scada-fuxa, run: "systemctl is-active --quiet cm-fuxa-provision.service"}

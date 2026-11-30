@@ -1,0 +1,985 @@
+{
+  "apiVersion": "phenix.sandia.gov/v1",
+  "kind": "Topology",
+  "metadata": {
+    "name": "ebwes-brew-lite"
+  },
+  "spec": {
+    "nodes": [
+      {
+        "general": {
+          "hostname": "isp-rtr"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "vyos.qc2"
+            }
+          ],
+          "os_type": "vyos"
+        },
+        "injections": [
+          {
+            "dst": "/etc/cherrymountain/isp-rtr.boot",
+            "src": "/phenix/injects/ebwes-brew-lite/vrouter/isp-rtr.boot"
+          }
+        ],
+        "network": {
+          "interfaces": [
+            {
+              "address": "203.0.113.1",
+              "mask": 24,
+              "name": "eth0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "INET"
+            }
+          ]
+        },
+        "type": "Router"
+      },
+      {
+        "general": {
+          "hostname": "util-rtr"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "vyos.qc2"
+            }
+          ],
+          "os_type": "vyos"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "203.0.113.3",
+              "mask": 24,
+              "name": "eth0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "INET"
+            }
+          ]
+        },
+        "type": "Router"
+      },
+      {
+        "general": {
+          "hostname": "fw-edge"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "vyos.qc2"
+            }
+          ],
+          "os_type": "vyos"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "203.0.113.2",
+              "mask": 24,
+              "name": "eth0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "INET"
+            }
+          ]
+        },
+        "type": "Firewall"
+      },
+      {
+        "general": {
+          "hostname": "fw-ot"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "vyos.qc2"
+            }
+          ],
+          "os_type": "vyos"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.10.20.2",
+              "mask": 24,
+              "name": "eth0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "DMZ"
+            }
+          ]
+        },
+        "type": "Firewall"
+      },
+      {
+        "general": {
+          "hostname": "ot-svc"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-svc.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.30.13",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "OPS"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "inet-traffic"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-svc-protonuke.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "203.0.113.10",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "INET"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "bas-bbmd"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-svc.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.30.10.5",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "BAS"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "sim-ctl"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-sim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "172.16.10.1",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "MGMT"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "sim-process"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-sim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "172.16.10.2",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "MGMT"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "sim-power"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-sim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "172.16.10.3",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "MGMT"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "sim-building"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-sim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "172.16.10.4",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "MGMT"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "rio-brewhouse"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-otsim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.11.10",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "FIELD-BH"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "rio-cellar"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-otsim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.12.10",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "FIELD-CEL"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "rio-packaging"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-otsim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.13.10",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "FIELD-PKG"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "rio-utilities"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-otsim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.14.10",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "FIELD-UTL"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "glycol-chiller"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-otsim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.14.11",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "FIELD-UTL"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "relay-main"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-otsim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.16.20",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "FIELD-PWR"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "pv-inverter"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-otsim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.16.21",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "FIELD-PWR"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "bess-pcs"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-otsim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.16.22",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "FIELD-PWR"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "gen-ats"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-otsim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.16.23",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "FIELD-PWR"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "bas-rtu-taproom"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-otsim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.30.10.20",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "BAS"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "bas-coldroom"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-otsim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.30.10.21",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "BAS"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "bas-vent"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-otsim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.30.10.22",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "BAS"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "rtu-der"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-otsim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.15.10",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "DERLINK"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "plc-brewhouse"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-openplc.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.10.11",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "CTRL"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "plc-cellar"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-openplc.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.10.12",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "CTRL"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "plc-packaging"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-openplc.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.10.13",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "CTRL"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "plc-utilities"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-openplc.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.10.14",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "CTRL"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "plc-power"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-openplc.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.10.15",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "CTRL"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "utility-derms"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-otsim.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "192.0.2.10",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "UTIL"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "scada-fuxa"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-fuxa.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.30.10",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "OPS"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "historian"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-historian.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.30.11",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "OPS"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "ews"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-ews.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "injections": [
+          {
+            "dst": "/etc/cherrymountain/programs.json",
+            "src": "/phenix/injects/ebwes-brew-lite/ews/programs.json"
+          }
+        ],
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.30.12",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "OPS"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "bas-fuxa"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-fuxa.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.30.10.10",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "BAS"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "hmi-brewhouse"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-desktop.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.20.10",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "HMI"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "hmi-packaging"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-desktop.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.20.20.11",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "HMI"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      },
+      {
+        "general": {
+          "hostname": "corp-ws"
+        },
+        "hardware": {
+          "drives": [
+            {
+              "image": "cm-desktop.qc2"
+            }
+          ],
+          "os_type": "linux"
+        },
+        "network": {
+          "interfaces": [
+            {
+              "address": "10.10.10.10",
+              "mask": 24,
+              "name": "IF0",
+              "proto": "static",
+              "type": "ethernet",
+              "vlan": "CORP"
+            }
+          ]
+        },
+        "type": "VirtualMachine"
+      }
+    ]
+  }
+}

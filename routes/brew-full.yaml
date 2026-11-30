@@ -1,0 +1,24 @@
+# CherryMountain Brewery (GhostofGoes/brew), the full variant: the plant plus the SOC
+# (Wazuh, Malcolm) and the vendor remote access (WireGuard, Guacamole), 44 VMs. Its
+# topology includes cherrymountain-core, -soc and -remote-access, which burger reads from
+# the same directory. See brew-ci.
+base:
+  topology: ${BURGER_BREW:-/phenix/topologies/cherrymountain-brewery}/phenix-configs/topology-full.yml
+  scenario: ${BURGER_BREW:-/phenix/topologies/cherrymountain-brewery}/phenix-configs/scenario-full.yml
+injects: ${BURGER_BREW:-/phenix/topologies/cherrymountain-brewery}/phenix-injects
+images:
+  - cm-sim.qc2
+  - cm-otsim.qc2
+  - cm-openplc.qc2
+  - cm-fuxa.qc2
+  - cm-svc.qc2
+  - cm-svc-protonuke.qc2
+  - cm-historian.qc2
+  - cm-desktop.qc2
+  - cm-ews.qc2
+  - vyos.qc2
+  - cm-guacamole.qc2
+  - cm-wireguard.qc2
+  - cm-wazuh.qc2
+  - cm-malcolm.qc2
+  - kali-purple.qc2

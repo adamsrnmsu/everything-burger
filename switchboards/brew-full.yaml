@@ -1,0 +1,16 @@
+# The CherryMountain Brewery's full variant (GhostofGoes/brew): the plant plus the SOC
+# (Wazuh, Malcolm) and the vendor remote access (WireGuard, Guacamole), 44 VMs. Adds the
+# mirror and wireguard apps to what brew-lite exercises; the mirror is moved to the
+# experiment's bridge (the scenario names the range's own). The range's own SCORCH pipeline
+# (its vendor-maintenance scenario) does not run: burger's takes its place. Same rig
+# needs as brew-ci, and a 512 GB host; see the run book.
+about: upstream main on the whole CherryMountain Brewery (full, 44 VMs)
+route: brew-full
+apps: {prs: []}
+items:
+  bennu/brew-cellar: on
+  bennu/brew-polled: on
+  bennu/brew-plant: on
+  bennu/brew-conduits: on
+  bennu/brew-soc: on
+  bennu/brew-remote: on

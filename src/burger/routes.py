@@ -10,6 +10,7 @@ _FIELDS = {
     "topology_dir",
     "files",
     "base",
+    "injects",
     "rtus",
     "provider",
     "ics_port",
@@ -44,6 +45,10 @@ class Route:
     minimega_layer: str | None = None
     # A sed script applied to sceptre-phenix's docker/Dockerfile before a phenix: board builds it.
     phenix_sed: str | None = None
+    # The phenix-injects directory of a phēnix workflow directory (a `base` route). `up` copies
+    # it to <phenix dir>/injects/<experiment>, where `phenix workflow apply -b <experiment>`
+    # would put it, so the topology's /phenix/injects/${BRANCH_NAME}/ paths resolve.
+    injects: str | None = None
 
     def skips_windows(self, linux_only: bool) -> bool:
         return linux_only and not self.linux_poller
@@ -59,6 +64,8 @@ def load_route(name: str, settings: Settings) -> Route:
         known = ", ".join(sorted(p.stem for p in ROUTES_DIR.glob("*.yaml")))
         raise BurgerError(f"no route '{name}' (known: {known})")
     doc, unset = load_yaml(path, _FIELDS)
+    if doc.get("injects") and not doc.get("base"):
+        raise BurgerError(f"{path}: injects needs base (a phēnix workflow directory's files)")
     files = doc.get("files")
     return Route(
         name=name,
@@ -70,6 +77,7 @@ def load_route(name: str, settings: Settings) -> Route:
         linux_poller=bool(doc.get("linux_poller")),
         minimega_layer=doc.get("minimega_layer"),
         phenix_sed=doc.get("phenix_sed"),
+        injects=doc.get("injects"),
         unset=unset,
         **{k: doc.get(k) or [] for k in _LISTS},
     )

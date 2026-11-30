@@ -7,7 +7,7 @@ import pytest
 from burger import experiment
 from burger.config import BurgerError
 from burger.experiment import down, fix_routers, install, scorch, services, vm_uuids
-from tests.conftest import MAN, res
+from tests.conftest import GOLDEN, MAN, res
 from tests.fakes import FakeHost, StrictHost
 
 NOT_FOUND = subprocess.CompletedProcess([], 1, "", "")
@@ -462,6 +462,81 @@ def test_up_clears_the_stage_dir_before_putting_files(settings, monkeypatch, tmp
     rm = next(i for i, c in enumerate(lines) if c.endswith(f"rm -rf {stage}"))
     put = next(i for i, c in enumerate(lines) if c.endswith(f"mkdir -p {stage}"))
     assert rm < put
+
+
+def _stubbed_up(settings, monkeypatch, tmp_path, board):
+    """`up` of the board with its build, render and waits stubbed; the host that saw it."""
+    out = tmp_path / "out"
+    out.mkdir()
+    monkeypatch.setattr(experiment, "board_dir", lambda s, n: tmp_path)
+    monkeypatch.setattr(experiment, "load_manifest", lambda s, n: {})
+    monkeypatch.setattr(experiment, "_require_built", lambda *a: out)
+    monkeypatch.setattr(experiment.minimega, "ensure", lambda *a: None)
+    monkeypatch.setattr(experiment, "render", lambda *a: ({}, {}))
+    monkeypatch.setattr(experiment, "down", lambda *a: None)
+    monkeypatch.setattr(experiment, "services", lambda *a: None)
+    monkeypatch.setattr(experiment, "wait_running", lambda *a: None)
+    monkeypatch.setattr(experiment, "fix_routers", lambda *a: None)
+    host = FakeHost(settings=settings)
+    experiment.up(res(settings, board), settings, host, 1)
+    return [" ".join(c) for c in host.calls]
+
+
+@pytest.mark.usefixtures("site_env")
+def test_up_puts_a_workflow_routes_injects_where_its_topology_reads_them(
+    settings, monkeypatch, tmp_path
+):
+    """Where `phenix workflow apply -b ebwes-brew-ci` would copy phenix-injects/, fresh
+    each time, before phēnix creates the experiment that injects from there."""
+    lines = _stubbed_up(settings, monkeypatch, tmp_path, "brew-ci")
+    where = f"{settings.phenix_dir}/injects/ebwes-brew-ci"
+    at = lambda end: next(i for i, c in enumerate(lines) if c.endswith(end))  # noqa: E731
+    src = GOLDEN / "brew" / "phenix-injects"
+    order = [
+        at(f"rm -rf {where}"),
+        at(f"mkdir -p {where}"),
+        at(f"docker cp {src}/. {settings.ctr}:{where}"),
+        at("scenario.json"),  # phenix config create
+    ]
+    assert order == sorted(order)
+
+
+def test_up_copies_no_injects_for_other_routes(settings, monkeypatch, tmp_path):
+    lines = _stubbed_up(settings, monkeypatch, tmp_path, "baseline")
+    assert lines and not any("/injects/" in c for c in lines)
+
+
+def test_up_stops_before_touching_the_rig_when_the_injects_are_missing(
+    settings, monkeypatch, tmp_path
+):
+    monkeypatch.setenv("BURGER_BREW", str(tmp_path / "no-checkout"))
+    monkeypatch.setattr(experiment, "load_manifest", lambda s, n: {})
+    monkeypatch.setattr(experiment, "_require_built", lambda *a: tmp_path)
+    host = FakeHost(settings=settings)
+    with pytest.raises(BurgerError, match=r"route 'brew-ci': injects .*no-checkout/phenix-injects"):
+        experiment.up(res(settings, "brew-ci"), settings, host, 1)
+    assert host.calls == []
+
+
+def test_fix_routers_leaves_vyos_alone(settings, monkeypatch):
+    """The cc workaround is minirouter's: VyOS has its config from the boot script."""
+    iface = {"address": "10.0.0.1", "mask": 24}
+
+    def router(name, **hardware):
+        return {
+            "general": {"hostname": name},
+            "type": "Router",
+            "hardware": hardware,
+            "network": {"interfaces": [iface]},
+        }
+
+    vyos = [router("isp-rtr", os_type="vyos"), router("old-rtr", os_type="Vyatta")]
+    monkeypatch.setattr(experiment, "vm_uuids", lambda h, e, want: {n: n for n in want})
+    host = FakeHost(settings=settings)
+    fix_routers(host, settings, "e", {"spec": {"nodes": vyos}})
+    assert host.calls == []
+    fix_routers(host, settings, "e", {"spec": {"nodes": [*vyos, router("r1", os_type="linux")]}})
+    assert [c for c in sent(host) if c.startswith("cc filter")] == ["cc filter uuid=r1"]
 
 
 def _with(r, route=None, **item):

@@ -61,12 +61,13 @@ def vm_password(monkeypatch):
 
 @pytest.fixture
 def site_env(monkeypatch):
-    """What the ssh board and the site route need to resolve."""
+    """What the ssh board and the site, arm64 and brewery routes need to resolve."""
     monkeypatch.setenv("BURGER_VM_PASSWORD", "lab")
     monkeypatch.setenv("BURGER_SITE_TOPOLOGY", str(GOLDEN / "site-topology.yaml"))
     monkeypatch.setenv("BURGER_SITE_SCENARIO", str(GOLDEN / "site-scenario.yaml"))
     monkeypatch.setenv("BURGER_SITE_PROVIDER", "pp1")
     monkeypatch.setenv("BURGER_ARM64_RANGE", str(GOLDEN / "arm64-range"))
+    monkeypatch.setenv("BURGER_BREW", str(GOLDEN / "brew"))
 
 
 @pytest.fixture

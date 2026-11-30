@@ -1,0 +1,15 @@
+# CherryMountain Brewery (GhostofGoes/brew), the ci variant: its five-VM cellar slice. The
+# range is a phēnix workflow directory; burger reads it from a checkout (never rewritten,
+# like the site route) and gives it the board's experiment as its branch name. BURGER_BREW
+# is the directory that holds phenix-configs/ and phenix-injects/.
+base:
+  topology: ${BURGER_BREW:-/phenix/topologies/cherrymountain-brewery}/phenix-configs/topology-ci.yml
+  scenario: ${BURGER_BREW:-/phenix/topologies/cherrymountain-brewery}/phenix-configs/scenario-ci.yml
+# `up` copies these to <phenix dir>/injects/<experiment>, where the topology injects from.
+injects: ${BURGER_BREW:-/phenix/topologies/cherrymountain-brewery}/phenix-injects
+# The range's own images (its Images workflow publishes them); each already has miniccc.
+images:
+  - cm-sim.qc2
+  - cm-otsim.qc2
+  - cm-openplc.qc2
+  - cm-fuxa.qc2

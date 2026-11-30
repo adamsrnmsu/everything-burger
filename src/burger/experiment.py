@@ -223,6 +223,9 @@ def up(res: Resolved, settings: Settings, host, timeout: int) -> None:
     rd, man = board_dir(settings, name), load_manifest(settings, name)
     stage_dir = f"{settings.phenix_dir}/burger/{name}"
     out = _require_built(res, settings, man)
+    injects = res.route.injects
+    if injects and not Path(injects).is_dir():  # before anything on the rig changes
+        raise BurgerError(f"route '{res.route.name}': injects {injects} is not a directory")
     # `burger down` put stock minimega back; a board with its own must not start on stock.
     # Before miniccc is copied out below, so the VMs get the swapped container's miniccc.
     px, mm = man.get("phenix") or {}, man.get("minimega") or {}
@@ -244,6 +247,9 @@ def up(res: Resolved, settings: Settings, host, timeout: int) -> None:
         host.put(topo_dir, f"{settings.phenix_dir}/topologies/burger-{topo_name}")
     host.ctr("rm", "-rf", stage_dir)  # a previous run's leftovers would ride along with the put
     host.put(out, stage_dir)
+    if injects:  # where `phenix workflow apply -b <exp>` would copy them; render points there
+        host.ctr("rm", "-rf", f"{settings.phenix_dir}/injects/{exp}")
+        host.put(injects, f"{settings.phenix_dir}/injects/{exp}")
     host.phenix("config", "create", f"{stage_dir}/topology.json", f"{stage_dir}/scenario.json")
     host.phenix("experiment", "create", exp, "-t", exp, "-s", exp)
     host.phenix("experiment", "start", exp)
@@ -312,6 +318,10 @@ def is_router(node: dict) -> bool:
     )
 
 
+def _is_vyos(node: dict) -> bool:
+    return str((node.get("hardware") or {}).get("os_type", "")).lower() in ("vyos", "vyatta")
+
+
 def vm_uuids(host, exp: str, want: set, timeout: int = 60) -> dict:
     """name -> uuid from minimega (phēnix's API has no uuid), retried until
     every wanted VM is listed or the timeout passes."""
@@ -333,7 +343,8 @@ def fix_routers(host, settings: Settings, exp: str, topo: dict) -> None:
     registers; each command ends with a show, so its response proves the state."""
     if not settings.mm_ctr:
         return
-    routers = [n for n in topo["spec"]["nodes"] if is_router(n)]
+    # Not VyOS: it boots with the config vrouter injects and has no minirouter CLI to fail.
+    routers = [n for n in topo["spec"]["nodes"] if is_router(n) and not _is_vyos(n)]
     if not routers:
         return
     uuids = vm_uuids(host, exp, {n["general"]["hostname"] for n in routers})

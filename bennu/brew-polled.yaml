@@ -1,0 +1,19 @@
+name: brew-polled
+kind: bennu
+type: brew-polled
+about: >
+  Advisory: the cellar's control path carries live Modbus sessions. plc-cellar polls
+  rio-cellar (OpenPLC's modbus_master) and FUXA on scada-fuxa polls plc-cellar, so each
+  server holds an established connection on port 502; in lite and full the second one
+  crosses the fw-ot firewall. On plc-cellar only a session from scada-fuxa counts
+  (10.20.10.10 in ci, 10.20.30.10 in lite and full): plc-utilities reads the same port
+  for its interlocks. Advisory until a live run confirms both clients keep their
+  connection open between polls: the range's own check only opens a connection.
+routes: [brew-ci, brew-lite, brew-full]
+advisory: true
+verify:
+  - port: {host: rio-cellar, port: 502, state: established}
+  - vm:
+      host: plc-cellar
+      run: >-
+        ss -Htn state established "( sport = :502 and ( dst 10.20.10.10 or dst 10.20.30.10 ) )" | grep -q .
