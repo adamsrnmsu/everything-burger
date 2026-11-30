@@ -10,7 +10,7 @@ from burger.config import BurgerError
 from burger.shell import Host
 from burger.switchboard import load_switchboard, resolve
 from burger.vcs import _branch_ref, _fetch_branch, bennu_label, branch_url, fork_owner, prs, sync
-from tests.fakes import FakeHost, watch_loud
+from tests.fakes import FakeHost, enforce, watch_loud
 
 
 def git(repo, *a):
@@ -575,3 +575,20 @@ def test_sync_makes_the_work_dir_when_it_is_missing(
     fresh = dataclasses.replace(settings, work=tmp_path / "new" / "work")
     sync(board_with_prs(fresh, []), fresh, Host(fresh))
     assert (fresh.work / "baseline" / "manifest.json").is_file()
+
+
+def _strict(inner):
+    return lambda cmd, check=True, capture=False, **kw: enforce(
+        inner(cmd, check, capture, **kw), cmd, check, capture
+    )
+
+
+def test_prs_reads_gh_under_the_real_run_contract(settings, monkeypatch):
+    """gh output must be captured (no stdout otherwise) and a failing gh must not raise."""
+    monkeypatch.setattr("shutil.which", lambda _: "/usr/bin/gh")
+    monkeypatch.setattr("burger.vcs.all_switchboards", lambda s: [])
+    pr = {"number": 4, "title": "t", "headRefOid": "h4", "isDraft": False}
+    for rc, want in ((0, [4]), (1, [])):
+        host = _gh_host({"sandialabs/sceptre-bennu": [pr]}, rc=rc)
+        host.run = _strict(host.run)
+        assert [r["number"] for r in prs(settings, host, "me")] == want

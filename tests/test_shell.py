@@ -250,3 +250,18 @@ def test_api_raises_other_http_errors(settings, monkeypatch):
     _urlopen(monkeypatch, urllib.error.HTTPError("u", 403, "m", {}, None))
     with pytest.raises(urllib.error.HTTPError):
         Host(settings).api("/x")
+
+
+def test_run_names_the_missing_binary_when_the_command_must_succeed(settings):
+    with pytest.raises(BurgerError, match=r"^no-such-bin-xyz not found on PATH$"):
+        Host(settings).run(["no-such-bin-xyz", "arg"])
+
+
+def test_mmg_reads_the_error_line_under_the_real_run_contract(settings):
+    """minimega -e exits 0 on failure; mmg must capture output (no stderr otherwise) and
+    never raise on a nonzero exit."""
+    cmd = ["docker", "exec", "minimega", "minimega", "-e", "capture"]
+    err = subprocess.CompletedProcess(cmd, 0, "", "Error (rig): bad\n")
+    assert StrictHost({"docker exec minimega": err}, settings).mmg("capture").returncode == 1
+    down = subprocess.CompletedProcess(cmd, 3, "", "no such container")
+    assert StrictHost({"docker exec minimega": down}, settings).mmg("capture").returncode == 3

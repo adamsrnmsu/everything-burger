@@ -577,3 +577,12 @@ def test_site_image_asks_docker_for_the_tag_quietly(tmp_path):
     loud = watch_loud(host)
     site_image(host, "golang:1.24")
     assert not [c for c in loud if "image inspect" in c]
+
+
+def test_build_bennu_reads_the_deb_version_from_the_captured_output(tmp_path, monkeypatch):
+    monkeypatch.delenv("BURGER_BENNU_REPO", raising=False)
+    version = subprocess.CompletedProcess([], 0, "6.0.1\n", "")
+    host = _host(tmp_path, responses={"docker run": version}, cls=StrictHost)
+    man = {"bennu": {}}
+    bennu.build_bennu(host, tmp_path / "wt", tmp_path / "out", man, ["deb"], [])
+    assert man["bennu"]["deb_version"] == "6.0.1"
