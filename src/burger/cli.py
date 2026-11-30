@@ -65,7 +65,7 @@ out = Console()
 
 
 def _board(
-    s: Settings, name: str, linux_only: bool = False, log: bool = True, route: str | None = None
+    s: Settings, name: str, linux_only: bool, log: bool = True, route: str | None = None
 ) -> Resolved:
     """Load and resolve a switchboard by a name that must be one of the existing ones."""
     if name not in all_switchboards(s):
@@ -264,7 +264,7 @@ def _run_pipeline(args, s, host, view, mark) -> dict[str, float]:
 
 def _run_steps(args, s, host, view) -> int:
     name = args.board
-    mark = view or argparse.Namespace(start=lambda n: None, finish=lambda n, ok=True: None)
+    mark = view or argparse.Namespace(start=lambda n: None, finish=lambda *_: None)
     timings = _run_pipeline(args, s, host, view, mark)
     if not view:
         out.rule(f"verify {name}", style="dim")
@@ -705,7 +705,7 @@ def main(argv: list[str] | None = None) -> int:
         out.print(f"burger {__version__}", markup=False)
         return 0
     if not args.cmd:
-        err.print("usage: burger [--quiet] [-v] <command> ...  (burger --help)", markup=False)
+        err.print("usage: burger [--quiet] [-v] <command> ...  (burger --help)")
         return 2
     _VERBOSE = args.verbose
     setup_logging(None, args.verbose)
