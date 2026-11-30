@@ -1,5 +1,5 @@
 # The SCORCH kafka component against a real broker: apache/kafka (KRaft, one node) in a container
-# on the phenix docker host, started on `up` and removed on `down` (services: scripts/kafka.sh),
+# on the phenix docker host, started on `up` and removed on `down` (services: rig/kafka.sh),
 # fed by console producers. The component's listener runs in the phenix container, which shares
 # the host network, so the broker is 127.0.0.1:19092. `kafka` and `kafka-csv` must pass; the
 # advisory items pin bugs in the listener and the endpoint parsing (see their about).

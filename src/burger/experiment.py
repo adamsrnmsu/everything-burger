@@ -17,7 +17,7 @@ from burger.config import BurgerError, Settings
 from burger.iperf import build_iperf
 from burger.render import DEBS_STARTUP, MINICCC_STARTUP, PROTONUKE_STARTUP, render
 from burger.site import site_image
-from burger.switchboard import Resolved
+from burger.switchboard import Resolved, service_script
 from burger.ui import spinner
 from burger.vcs import board_dir, load_manifest
 
@@ -169,12 +169,11 @@ def install(res: Resolved, settings: Settings, host) -> None:
 
 
 def services(res: Resolved, settings: Settings, host, action: str) -> None:
-    """Run scripts/<name>.sh start|stop for each of the board's host services,
+    """Run rig/<name>.sh start|stop for each of the board's host services,
     with the board's experiment name in EXP."""
     for name in res.board.services:
         logger.info("service {}: {}", name, action)
-        script = settings.root / "scripts" / f"{name}.sh"
-        host.run(["env", f"EXP={res.board.exp}", "sh", script, action])
+        host.run(["env", f"EXP={res.board.exp}", "sh", service_script(settings, name), action])
 
 
 def _stage_startup(res: Resolved, settings: Settings, host, man: dict, out: Path) -> None:

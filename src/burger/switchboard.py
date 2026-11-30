@@ -40,7 +40,7 @@ class Switchboard:
     linux_only: bool
     exp: str
     unset: list[str] = field(default_factory=list)
-    services: list[str] = field(default_factory=list)  # scripts/<name>.sh start|stop around up/down
+    services: list[str] = field(default_factory=list)  # rig/<name>.sh start|stop around up/down
     apps_branch: dict | None = None  # {"branch", "remote"}; then apps_prs is only the record
     fdlogs: dict | None = None  # field-device log knobs, see burger.fdlogs.DEFAULTS
     minimega: dict | None = None  # {"pr"} or {"branch", "remote"}: run on this minimega
@@ -262,14 +262,19 @@ def with_flag(board: Switchboard, key: str, flag: str | None) -> Switchboard:
     return dataclasses.replace(board, **{key: spec, f"{key}_from": "flag"})
 
 
+def service_script(settings: Settings, name: str) -> Path:
+    """A board's host service: rig/<name>.sh, run with start or stop around up and down."""
+    return settings.root / "rig" / f"{name}.sh"
+
+
 def _services(path: Path, settings: Settings, spec) -> list[str]:
     if spec is None:
         return []
     if not (isinstance(spec, list) and all(isinstance(n, str) for n in spec)):
         raise BurgerError(f"{path}: services must be a list of script names, not {spec!r}")
     for n in spec:
-        if not re.fullmatch(r"[\w-]+", n) or not (settings.root / "scripts" / f"{n}.sh").is_file():
-            raise BurgerError(f"{path}: services: no script scripts/{n}.sh")
+        if not re.fullmatch(r"[\w-]+", n) or not service_script(settings, n).is_file():
+            raise BurgerError(f"{path}: services: no script rig/{n}.sh")
     return spec
 
 

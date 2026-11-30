@@ -5,7 +5,7 @@ about: >
   pybennu's groundtruth_monitor against a real Elasticsearch (bennu PRs #84 UTC and rate limit,
   #85 elasticsearch-py 8 client and entry point, #86 bounded queue and bulk retry, #87 SIGTERM, #89 bulk _id). The cc command
   runs on the provider VM as root. The Elasticsearch is a container on the phenix docker host
-  (started by the board's services line, scripts/groundtruth-es.sh; the VMs reach it at 172.16.0.1:19200 over mgmt_tap's host
+  (started by the board's services line, rig/groundtruth-es.sh; the VMs reach it at 172.16.0.1:19200 over mgmt_tap's host
   address). A TCP proxy in the script, 127.0.0.1:9200, is what the monitor connects to, so the
   script can cut Elasticsearch off and bring it back. The monitor runs with TZ=Etc/GMT-14
   (UTC+14), so local time and UTC differ. Checks: the console script starts the monitor and it

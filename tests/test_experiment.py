@@ -202,7 +202,7 @@ def test_down_leaves_services_to_the_down_command(settings):
     down(r, host)
     assert not any("groundtruth-es.sh" in " ".join(c) for c in host.calls)
     services(r, settings, host, "stop")
-    script = str(settings.root / "scripts" / "groundtruth-es.sh")
+    script = str(settings.root / "rig" / "groundtruth-es.sh")
     assert ["env", f"EXP={r.board.exp}", "sh", script, "stop"] in host.calls
 
 

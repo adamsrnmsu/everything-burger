@@ -3,7 +3,7 @@ kind: scorch
 type: kafka
 about: >
   The kafka component against a real broker: a single-node KRaft apache/kafka container on the
-  phenix docker host (scripts/kafka.sh, started by the board's services line; 127.0.0.1:19092, the
+  phenix docker host (rig/kafka.sh, started by the board's services line; 127.0.0.1:19092, the
   phenix container shares the host network), fed once a second by console producers. The component's
   listener subscribes by wildcard (`burger.sensors*`, which finds burger.sensors.a and .b) with the
   filter name=bus*, and writes NDJSON. Checks: the output has rows, every row is a bus* message

@@ -1,7 +1,7 @@
 # Live proof of bennu #84 to #89 (pybennu groundtruth_monitor): the PR heads merged in order over
 # upstream main by burger (#89 contains #86's commit until #86 merges). The pybennu wheel is built
 # natively for arm64 and installed on the VMs. A real Elasticsearch runs in a container on the
-# phenix docker host, started on `up` and removed on `down` (services: scripts/groundtruth-es.sh);
+# phenix docker host, started on `up` and removed on `down` (services: rig/groundtruth-es.sh);
 # the monitor on waterway-provider reaches it over mgmt_tap's host address. Control boards:
 # `gt-stock` (stock bennu-arm64 image), `gt-es8` (#85 only, the baseline for #84 and #86) and
 # `gt-84-86` (exactly #84 #85 #86, the evidence in those PRs' bodies).

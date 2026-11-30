@@ -130,7 +130,7 @@ not need `sync`.
 
 `groundtruth` (`components/groundtruth.yaml` and `.py`) tests pybennu's `groundtruth_monitor`
 (bennu #84, #85, #86). One `cc` command on waterway-provider runs the console script against a real
-Elasticsearch: a container on the phenix docker host that `scripts/groundtruth-es.sh start` creates
+Elasticsearch: a container on the phenix docker host that `rig/groundtruth-es.sh start` creates
 (single node, 512 MB heap, port 19200, reached at 172.16.0.1 over `mgmt_tap`). The script puts a TCP
 proxy on 127.0.0.1:9200 between the monitor and Elasticsearch so it can cut the connection and bring
 it back, and runs the monitor with `TZ=Etc/GMT-14`. Eleven checks: the console script starts and

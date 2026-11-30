@@ -3,7 +3,7 @@ kind: scorch
 type: kafka
 about: >
   The kafka component with csv on and no topics, so the listener subscribes to the pattern
-  `<experiment>.*` (the board's experiment is ebwes-kafka, and scripts/kafka.sh feeds
+  `<experiment>.*` (the board's experiment is ebwes-kafka, and rig/kafka.sh feeds
   ebwes-kafka.default). Checks: a CSV with a `topic` and an `x` column, rows, and every row's topic is
   ebwes-kafka.default.
 routes: [waterway-arm64]

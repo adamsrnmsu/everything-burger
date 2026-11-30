@@ -164,7 +164,7 @@ def test_bennu_branch_defaults_to_upstream(settings, tmp_path):
         ("bennu: {prs: [1], branch: x}\n", "'pr' or 'prs' or 'branch'"),
         ("bennu: {prs: []}\n", "bennu.prs must not be empty"),
         ("bennu: {prs: ['1']}\n", "bennu.prs must be a list of integers"),
-        ("services: [no-such-script]\n", "no script scripts/no-such-script.sh"),
+        ("services: [no-such-script]\n", "no script rig/no-such-script.sh"),
         ("services: groundtruth-es\n", "services must be a list"),
         ("apps: {prs: [1], remote: fork}\n", "apps.remote needs 'branch'"),
         ("apps: {prs: [1], contains: [2]}\n", "apps.contains needs 'branch'"),
@@ -347,7 +347,7 @@ def test_pinned_label():
         ("fdlogs: [fail_on]\n", "fdlogs must be a mapping with keys"),
         ("fdlogs: {nope: 1}\n", "fdlogs must be a mapping with keys"),
         ("fdlogs: {fail_on: boom}\n", "fdlogs.fail_on must be one of crash, error, none"),
-        ("services: [a b]\n", "services: no script scripts/a b.sh"),
+        ("services: [a b]\n", "services: no script rig/a b.sh"),
         ("services: [1]\n", "services must be a list of script names"),
     ],
 )
@@ -368,8 +368,8 @@ def test_board_without_route_and_unknown_board(settings, tmp_path):
 
 
 def test_board_fields_are_loaded(settings, tmp_path):
-    (tmp_path / "scripts").mkdir()
-    (tmp_path / "scripts" / "svc.sh").write_text("")
+    (tmp_path / "rig").mkdir()
+    (tmp_path / "rig" / "svc.sh").write_text("")
     body = "about: ' hi '\nservices: [svc]\nfdlogs: {fail_on: crash, repeat: 3}\n"
     body += "probes: [mm-bindings]\nlinux_only: true\nruns: [{a: 1}]\nitems: {pcap: true}\n"
     body += "overrides: {pcap: {about: z}}\n"
