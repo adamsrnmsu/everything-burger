@@ -3,6 +3,7 @@ import subprocess
 
 import pytest
 
+from burger import items as items_mod
 from burger.config import BurgerError
 from burger.items import all_items, load_item, resolve_item
 from burger.routes import load_route
@@ -180,19 +181,34 @@ def test_process_and_port_reject_unsafe_values(settings, check, why):
         resolve_item(item, load_route("soap", settings), None)
 
 
-@pytest.mark.parametrize("kind", ["scorch", "app", "bennu"])
+@pytest.mark.parametrize("kind", list(items_mod.KIND_DIRS))
 def test_template_examples_load_uncommented(settings, tmp_path, kind):
     """Every commented example check in a template is valid once uncommented."""
     import re
 
     text = (settings.root / "src/burger/templates" / f"{kind}.yaml").read_text()
     text = re.sub(r"(?m)^  # (- \w+: )", r"  \1", text).replace("__NAME__", "zz")
-    d = tmp_path / {"scorch": "components", "app": "apps", "bennu": "bennu"}[kind]
+    d = tmp_path / items_mod.KIND_DIRS[kind]
     d.mkdir()
     (d / "zz.yaml").write_text(text)
     ref = "zz" if kind == "scorch" else f"{d.name}/zz"
     item = load_item(ref, dataclasses.replace(settings, root=tmp_path))
     assert item.verify
+
+
+def test_all_items_reads_the_folder_of_each_kind(settings, tmp_path, monkeypatch):
+    """all_items finds items in the folders KIND_DIRS names, components by bare name."""
+    monkeypatch.setattr(
+        items_mod, "KIND_DIRS", {"scorch": "components", "app": "apps", "bennu": "elsewhere"}
+    )
+    for kind, folder in items_mod.KIND_DIRS.items():
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "zz.yaml").write_text(f"name: zz\nkind: {kind}\ntype: zz\nabout: hi\n")
+    refs = sorted(
+        str(i.path.relative_to(tmp_path))
+        for i in all_items(dataclasses.replace(settings, root=tmp_path))
+    )
+    assert refs == ["apps/zz.yaml", "components/zz.yaml", "elsewhere/zz.yaml"]
 
 
 def test_fifo_sends_the_tunable_tag_count(settings, monkeypatch):

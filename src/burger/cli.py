@@ -33,7 +33,7 @@ from burger.bennu import bennu_check
 from burger.checks import Row
 from burger.compose import compose
 from burger.config import REPOS, BurgerError, Settings
-from burger.items import all_items, load_item
+from burger.items import KIND_DIRS, all_items, load_item
 from burger.render import render
 from burger.routes import load_route
 from burger.shell import Host
@@ -49,7 +49,6 @@ from burger.ui import banner, results_table, run_view, setup_logging, stays_swap
 from burger.verify import models_yaml
 
 TEMPLATES = Path(__file__).parent / "templates"
-KIND_DIR = {"scorch": "components", "app": "apps", "bennu": "bennu"}
 MEGA_BRIDGE = "mega_bridge"  # minimega's OVS bridge; its VM taps are mega_tap*
 PUBLIC_PROBE = "https://pypi.org/simple/"  # public: a proxy that re-signs only some TLS skips it
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
@@ -519,7 +518,7 @@ def _list(args, s, host) -> int:
 def _new(args, s, host) -> int:
     if not NAME.fullmatch(args.name):
         raise BurgerError(f"bad name '{args.name}': use lowercase letters, digits, - and _")
-    dest = s.root / KIND_DIR[args.kind] / f"{args.name}.yaml"
+    dest = s.root / KIND_DIRS[args.kind] / f"{args.name}.yaml"
     if dest.exists():
         raise BurgerError(f"{dest} already exists; not overwriting")
     dest.parent.mkdir(exist_ok=True)
@@ -686,7 +685,7 @@ def _parser() -> argparse.ArgumentParser:
         board=None,
     )
     sp = add("new", "copy a commented item template", fn=_new, board=None)
-    sp.add_argument("kind", choices=list(KIND_DIR))
+    sp.add_argument("kind", choices=list(KIND_DIRS))
     sp.add_argument("name")
     add("check", "resolve and render offline", lo, fn=_check)
     return p

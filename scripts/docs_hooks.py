@@ -14,9 +14,10 @@ from pathlib import Path
 import yaml
 from mkdocs.structure.files import File
 
+from burger.items import KIND_DIRS, KIND_TITLES
+
 ROOT = Path(__file__).resolve().parents[1]
 MASCOT = ROOT / "src" / "burger" / "assets" / "mascot.ans"
-KINDS = (("components", "SCORCH components"), ("apps", "phēnix apps"), ("bennu", "bennu"))
 
 
 def _yaml_block(path: Path) -> str:
@@ -29,11 +30,11 @@ def _items() -> str:
         "Every item file in the repo, generated at build time. Turn one on in a "
         "switchboard with `<ref>: on`.\n",
     ]
-    for folder, title in KINDS:
-        out.append(f"## {title}\n")
+    for kind, folder in KIND_DIRS.items():
+        out.append(f"## {KIND_TITLES[kind]}\n")
         for path in sorted((ROOT / folder).glob("*.yaml")):
             doc = yaml.safe_load(path.read_text()) or {}
-            ref = path.stem if folder == "components" else f"{folder}/{path.stem}"
+            ref = path.stem if kind == "scorch" else f"{folder}/{path.stem}"
             routes = ", ".join(doc.get("routes") or []) or "validate-only"
             flags = [f for f in ("advisory", "background", "holds") if doc.get(f)]
             out.append(f"### `{ref}`\n")

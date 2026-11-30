@@ -65,13 +65,13 @@ def test_synthetic_manifest_names_the_branch_source():
     assert man["bennu"]["branch"] == "main" and "pr" not in man["bennu"]
 
 
-@pytest.mark.parametrize("kind", ["scorch", "app", "bennu"])
+@pytest.mark.parametrize("kind", list(cli.KIND_DIRS))
 def test_new_template_loads(tmp_path, monkeypatch, kind):
     monkeypatch.setattr(config, "_checkout", lambda: tmp_path)
     assert main(["new", kind, "thing"]) == 0
-    path = tmp_path / cli.KIND_DIR[kind] / "thing.yaml"
+    path = tmp_path / cli.KIND_DIRS[kind] / "thing.yaml"
     item = load_item(
-        f"{cli.KIND_DIR[kind]}/thing" if kind != "scorch" else "thing", Settings.from_env()
+        f"{cli.KIND_DIRS[kind]}/thing" if kind != "scorch" else "thing", Settings.from_env()
     )
     assert item.path == path
     assert item.name == "thing"

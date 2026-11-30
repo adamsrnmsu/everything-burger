@@ -14,7 +14,14 @@ ITEM_FIELDS = {
     *"config hosts requires assets".split(),
     *"verify waterway soap site mitm-arm64 waterway-arm64".split(),
 }
-KINDS = ("scorch", "app", "bennu")
+# Each kind of item and the folder its files live in (a components/ item is named bare).
+KIND_DIRS = {"scorch": "components", "app": "apps", "bennu": "bennu"}
+KIND_TITLES = {
+    "scorch": "SCORCH components",
+    "app": "phēnix apps",
+    "bennu": "bennu",
+}  # docs headings
+KINDS = tuple(KIND_DIRS)
 STAGES = ("configure", "start", "stop", "cleanup")
 _ROUTE_BLOCKS = ("waterway", "soap", "site", "mitm-arm64", "waterway-arm64")
 _TOKEN = re.compile(r"\{route\.(\w+)(?:\[(\d+)\])?\}")
@@ -189,7 +196,7 @@ def scenario_app(i: Item) -> dict:
 
 
 def load_item(ref: str, settings: Settings) -> Item:
-    path = settings.root / (ref if "/" in ref else f"components/{ref}")
+    path = settings.root / (ref if "/" in ref else f"{KIND_DIRS['scorch']}/{ref}")
     path = path.with_suffix(".yaml")
     if not path.is_file():
         raise BurgerError(f"no item '{ref}' (looked for {path})")
@@ -205,9 +212,10 @@ def load_item(ref: str, settings: Settings) -> Item:
 
 
 def all_items(settings: Settings) -> list[Item]:
-    refs = [p.stem for p in sorted((settings.root / "components").glob("*.yaml"))]
-    for d in ("apps", "bennu"):
-        refs += [f"{d}/{p.stem}" for p in sorted((settings.root / d).glob("*.yaml"))]
+    refs = []
+    for kind, d in KIND_DIRS.items():
+        stems = [p.stem for p in sorted((settings.root / d).glob("*.yaml"))]
+        refs += stems if kind == "scorch" else [f"{d}/{s}" for s in stems]
     return [load_item(r, settings) for r in refs]
 
 
