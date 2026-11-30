@@ -52,5 +52,6 @@ crap: ## CRAP per function (complexity and coverage); fails above CRAP_MAX
 dry: ## duplicate-code candidates; fails on any scoring DRY_MIN or more
 	mkdir -p .metrics; dryer --threshold $(DRY_MIN) -s src | tee .metrics/dry.out; ! grep -q ^DUPLICATE .metrics/dry.out
 
-mutate: ## mutation testing (slow: each mutant reruns the suite, in overlays under target/)
-	mutator -s src
+BASE ?= main
+mutate: ## mutation testing of the lines changed since BASE (default main); each mutant reruns the suite
+	PATH="$(CURDIR)/.venv/bin:$$PATH" scripts/mutate-changed.sh $(BASE)
