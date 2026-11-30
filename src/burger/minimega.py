@@ -183,11 +183,8 @@ def _container_reason(host, s: Settings, mm: dict, board: str) -> str:
 
 def _py_reason(host, s: Settings, board: str) -> str:
     """Why phēnix does not import the container's minimega.py, "" when it does."""
-    ours = host.run(
-        ["docker", "exec", s.mm_ctr, "sha256sum", f"{LIB}/minimega.py"],
-        check=False,
-        capture=True,
-    ).stdout.split()[:1]
+    cmd = ["docker", "exec", s.mm_ctr, "sha256sum", f"{LIB}/minimega.py"]
+    ours = host.run(cmd, check=False, capture=True).stdout.split()[:1]
     theirs = host.ctr("python3", "-c", PY_HASH, check=False, capture=True).stdout.split()[:1]
     if ours and ours == theirs:  # an unreadable file is not a match
         return ""

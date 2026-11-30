@@ -20,11 +20,8 @@ def models_yaml(res: Resolved, path: Path, stage_dir: str) -> None:
 
     `{asset_dir}` resolves as render does, so the validator sees the real paths.
     """
-    comps = [
-        {"name": i.name, "type": i.type, "metadata": i.config}
-        for i in [*res.items, *res.validate_only]
-        if i.kind == "scorch"
-    ]
+    scorch = [i for i in [*res.items, *res.validate_only] if i.kind == "scorch"]
+    comps = [{"name": i.name, "type": i.type, "metadata": i.config} for i in scorch]
     text = yaml.safe_dump({"components": comps}, sort_keys=False)
     path.write_text(text.replace("{asset_dir}", f"{stage_dir}/assets"))
 
@@ -75,9 +72,8 @@ def _validate_rows(res: Resolved, settings, host, models: Path) -> list[Row]:
         return [Row("-", check, "FAIL" if needs else "skipped", reason, [])]
     stage = f"{settings.phenix_dir}/burger/{res.board.name}"
     host.put(models, f"{stage}/models.yaml")
-    got = host.ctr(
-        check, f"{stage}/scenario.json", f"{stage}/models.yaml", check=False, capture=True
-    )
+    args = (check, f"{stage}/scenario.json", f"{stage}/models.yaml")
+    got = host.ctr(*args, check=False, capture=True)
     return _judged_rows(res, got, models)
 
 
@@ -196,7 +192,7 @@ def verify(res: Resolved, settings, host) -> list[Row]:
     name = res.board.name
     rd, man = board_dir(settings, name), load_manifest(settings, name)
     rd_out = rd / "out"
-    rd_out.mkdir(parents=True, exist_ok=True)
+    rd_out.mkdir(exist_ok=True)  # rd holds the manifest just loaded
     rows = _host_rows(res, settings, host, man, rd_out)
     components, runs = compose(res, man)
     status_rows, status, errors = _status_rows(res, settings, host, rd, components, runs)
@@ -250,6 +246,8 @@ def _row_line(r: Row) -> str:
 def render_report(
     res: Resolved, man: dict, state: dict, rows: list[Row], fd_cfg: dict | None = None
 ) -> str:
+    topologies = (man.get("topologies") or "site route")[:10]
+    linux_only = " (linux-only)" if state["linux_only"] else ""
     lines = [
         f"# everything-burger switchboard `{res.board.name}` ({res.board.exp})",
         "",
@@ -257,8 +255,7 @@ def render_report(
         f"- bennu: {_bennu_line(man.get('bennu'))}",
         f"- minimega: {_pinned_line(man.get('minimega'))}",
         f"- phenix: {_pinned_line(man.get('phenix'))}",
-        f"- topologies: `{(man.get('topologies') or 'site route')[:10]}`"
-        + (" (linux-only)" if state["linux_only"] else ""),
+        f"- topologies: `{topologies}`{linux_only}",
         f"- synced {man.get('synced')}",
         "",
         "| item | check | verdict | reason | paths |",
@@ -267,8 +264,7 @@ def render_report(
     ]
     lines += fdlogs.render_section(man.get("fdlogs") or {}, fd_cfg or fdlogs.DEFAULTS)
     fails = sum(r.verdict == "FAIL" for r in rows)
-    lines += [
-        "",
-        f"**{'FAIL' if fails else 'PASS'}**" + (f": {fails} failing check(s)" if fails else ""),
-    ]
+    verdict = "FAIL" if fails else "PASS"
+    count = f": {fails} failing check(s)" if fails else ""
+    lines += ["", f"**{verdict}**{count}"]
     return "\n".join(lines) + "\n"

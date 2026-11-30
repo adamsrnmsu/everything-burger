@@ -168,9 +168,8 @@ def burger_override(s: Settings, service: str = "minimega") -> Path:
 
 
 def container_labels(host, name: str) -> dict:
-    res = host.run(
-        ["docker", "inspect", "-f", "{{json .Config.Labels}}", name], check=False, capture=True
-    )
+    cmd = ["docker", "inspect", "-f", "{{json .Config.Labels}}", name]
+    res = host.run(cmd, check=False, capture=True)
     return (json.loads(res.stdout.strip() or "null") if res.returncode == 0 else None) or {}
 
 
@@ -285,6 +284,7 @@ def update_containers(ctx: Ctx, timeout: int = 180) -> None:
 def main_board(s: Settings, name: str = "main", bennu: dict | None = None) -> Resolved:
     """A built-in board: upstream main apps, no PRs, no items; optionally bennu main too."""
     upstream = {"branch": "main", "remote": "upstream"}
+    linux_only = False  # the main board runs the Windows nodes too
     board = Switchboard(
         name=name,
         about="upstream main",
@@ -294,7 +294,7 @@ def main_board(s: Settings, name: str = "main", bennu: dict | None = None) -> Re
         items={},
         overrides={},
         runs=None,
-        linux_only=False,
+        linux_only=linux_only,
         exp=f"ebwes-{name}",
         apps_branch=upstream,
     )

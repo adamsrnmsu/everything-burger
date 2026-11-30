@@ -48,12 +48,13 @@ def _download_debs(host, out: Path, uid: str, packages) -> None:
     release, which bennu.qc2 is built on)."""
     if not packages:
         return
-    shutil.rmtree(out / "debs", ignore_errors=True)
-    (out / "debs").mkdir()
+    debs = out / "debs"
+    shutil.rmtree(debs, ignore_errors=True)
+    debs.mkdir()
     apt_image = site_image(host, "ubuntu:22.04")
     host.run(
         [
-            "docker", "run", "--rm", "-v", f"{out / 'debs'}:/out", "-w", "/out", apt_image,
+            "docker", "run", "--rm", "-v", f"{debs}:/out", "-w", "/out", apt_image,
             "bash", "-ec",
             f"apt-get update -qq && apt-get download -q {shlex.join(packages)} && "
             f"chown {uid} /out/*.deb",
@@ -100,10 +101,11 @@ def build(res: Resolved, settings: Settings, host) -> None:
 
     # Go mirror app: static binary.
     go_image = site_image(host, "golang:1.24")
+    go_src = rd / "apps" / "src" / "go"
     host.run(
         [
             "docker", "run", "--rm", "-u", uid,
-            "-v", f"{rd / 'apps' / 'src' / 'go'}:/src", "-v", f"{out}:/out",
+            "-v", f"{go_src}:/src", "-v", f"{out}:/out",
             "-w", "/src", "-e", "CGO_ENABLED=0", "-e", "GOCACHE=/tmp/gocache",
             "-e", "GOPATH=/tmp/gopath", "-e", "GOFLAGS=-buildvcs=false", go_image,
             "go", "build", "-o", "/out/phenix-app-mirror", "./cmd/phenix-app-mirror",
@@ -252,18 +254,20 @@ def up(res: Resolved, settings: Settings, host, timeout: int) -> None:
     logger.info("experiment {} is up; next: burger scorch {}", exp, name)
 
 
+def _describe(e: dict) -> str:
+    """One running experiment as `name (N VMs, M vCPUs)`; do-not-boot VMs are not counted."""
+    vms = [v for v in e.get("vms") or [] if not v.get("dnb")]
+    cpus = sum(v.get("cpus") or 0 for v in vms)
+    return f"{e.get('name')} ({len(vms)} VMs, {cpus} vCPUs)"
+
+
 def warn_other_experiments(host, exp: str) -> None:
     """Other experiments' VMs slow every guest boot on a shared rig: on the arm64 Lima rig a
     9-VM board took 111-145 s to reach miniccc beside one idle 9-VM experiment and 49-57 s
     alone (burger-ic4), past wait_for_cc's 300 s once failed runs piled up."""
     data = host.api("/experiments") or {}
     exps = data.get("experiments") if isinstance(data, dict) else data
-    others = []
-    for e in exps or []:
-        if e.get("running") and e.get("name") != exp:
-            vms = [v for v in e.get("vms") or [] if not v.get("dnb")]
-            cpus = sum(v.get("cpus") or 0 for v in vms)
-            others.append(f"{e.get('name')} ({len(vms)} VMs, {cpus} vCPUs)")
+    others = [_describe(e) for e in exps or [] if e.get("running") and e.get("name") != exp]
     if others:
         logger.warning(
             "other experiments running: {}; their VMs slow this board's boot and cc "
@@ -285,6 +289,10 @@ def wait_running(host, exp: str, timeout: int) -> None:
             time.sleep(10)
 
 
+def _is_down(vm: dict) -> bool:
+    return not vm.get("dnb") and (vm.get("state") or "").lower() != "running"
+
+
 def not_running(host, exp: str) -> str:
     info = host.api(f"/experiments/{exp}")
     if not info:
@@ -294,12 +302,7 @@ def not_running(host, exp: str) -> str:
     vms = (host.api(f"/experiments/{exp}/vms") or {}).get("vms") or []
     if not vms:
         return "no VMs listed"
-    down_vms = [
-        f"{v.get('name')}={v.get('state')}"
-        for v in vms
-        if not v.get("dnb") and (v.get("state") or "").lower() != "running"
-    ]
-    return ", ".join(down_vms)
+    return ", ".join(f"{v.get('name')}={v.get('state')}" for v in vms if _is_down(v))
 
 
 def is_router(node: dict) -> bool:
@@ -574,7 +577,7 @@ def _scorch_run(res, settings, host, runs, i, judge, settle, clock, first_cap) -
                 logger.success("run {} ({}) passed on attempt {}", i, run.get("name"), attempt)
                 return
             if deadline is None:
-                deadline = clock.time() + (settle if health else 0)
+                deadline = clock.time() + settle * health  # only a health run has a settle window
             # Hard cap: retry only if another attempt like this one ends before the deadline.
             now = clock.time()
             length = now - began

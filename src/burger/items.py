@@ -148,6 +148,17 @@ def _check_expect_invalid(path: Path, doc: dict) -> None:
         raise BurgerError(f"{path}: expect_invalid is not a regex: {e}") from None
 
 
+def _is_node_map(want) -> bool:
+    """{hostname: [injection dst, ...]}, non-empty."""
+    if not isinstance(want, dict) or not want:
+        return False
+    return all(isinstance(h, str) and _all_str(v) for h, v in want.items())
+
+
+def _all_str(v) -> bool:
+    return isinstance(v, list) and all(isinstance(d, str) for d in v)
+
+
 def _check_expect_nodes(path: Path, doc: dict) -> None:
     if "expect_nodes" not in doc:
         return
@@ -156,15 +167,7 @@ def _check_expect_nodes(path: Path, doc: dict) -> None:
         raise BurgerError(
             f"{path}: expect_nodes needs kind app, `routes: []` and no expect_invalid"
         )
-    ok = (
-        isinstance(want, dict)
-        and bool(want)
-        and all(
-            isinstance(h, str) and isinstance(v, list) and all(isinstance(d, str) for d in v)
-            for h, v in want.items()
-        )
-    )
-    if not ok:
+    if not _is_node_map(want):
         raise BurgerError(f"{path}: expect_nodes is {{hostname: [injection dst, ...]}}")
 
 
