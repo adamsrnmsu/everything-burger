@@ -10,9 +10,9 @@ route: waterway
 apps: {prs: []}
 items:
   art: on
-  bennu/field-device: on
-  bennu/simulink-provider: on
-  bennu/modbus-polled: on
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on
 # T1082 test 0 supports Windows only: goart refuses it on rtu-2 (Linux) with
 # "unable to run test that supports platforms [windows]". Test 2 (List OS Information)
 # is the benign Linux recon test.

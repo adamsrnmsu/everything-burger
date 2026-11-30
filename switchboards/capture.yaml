@@ -13,9 +13,9 @@ items:
   tcpdump: on
   mm: on
   apps/mirror: on
-  bennu/field-device: on
-  bennu/simulink-provider: on
-  bennu/modbus-polled: on
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on
   # holds the start stage open 30 s so the captures span real polls (start stages otherwise run
   # back to back and tcpdump on the monitor can stop having seen no mirrored packet)
   disruption: on

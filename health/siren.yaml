@@ -1,5 +1,5 @@
 name: siren
-kind: bennu
+kind: health
 type: siren
 about: >
   Advisory: without the LabJack, pybennu-siren fails after startup, so its

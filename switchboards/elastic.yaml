@@ -13,7 +13,7 @@ apps: {prs: []}
 items:
   elastic-empty: on
   es-stub: on
-  bennu/power-solver: on
+  health/power-solver: on
 runs:
   - name: elastic
     # configure starts pybennu-power-solver, which start needs running

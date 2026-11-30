@@ -1,5 +1,5 @@
 name: power-solver
-kind: bennu
+kind: health
 type: power-solver
 about: >
   pybennu-power-solver (PyPower) runs as the provider. Only the process: its

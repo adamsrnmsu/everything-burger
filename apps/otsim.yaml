@@ -9,7 +9,7 @@ about: >
   item's root ({route.rtus[0]}|IF0), but the fd-server's own metadata points its
   federate at a broker on the second RTU ({route.rtus[1]}|IF0): not the root, so ot-sim
   gives it the sub-broker port (10.1.1.102:24000) and helics must start a sub-broker
-  there (bennu/helics-otsim). No base-fed-count, so ot-sim writes no broker script of
+  there (health/helics-otsim). No base-fed-count, so ot-sim writes no broker script of
   its own. A pass means each VM got /etc/ot-sim/config.xml with the right modules and
   endpoints. ot-sim is not in bennu.qc2, so nothing runs the configs; node-red, logic
   and the API TLS options are not covered.

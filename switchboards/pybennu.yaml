@@ -8,6 +8,6 @@ bennu:
   install: [deb, pybennu]
   pip: ["loguru>=0.7,<1"]  # bennu main needs it since #59; bennu.qc2 lacks it and the VMs have no index
 items:
-  bennu/field-device: on
-  bennu/pybennu-provider: on
-  bennu/siren: on
+  health/field-device: on
+  health/pybennu-provider: on
+  health/siren: on

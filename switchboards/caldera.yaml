@@ -10,6 +10,6 @@ route: waterway
 apps: {prs: []}
 items:
   caldera: on
-  bennu/field-device: on
-  bennu/simulink-provider: on
-  bennu/modbus-polled: on
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on

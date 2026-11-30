@@ -10,7 +10,7 @@ bennu:
   pr: 82
   install: [deb]
 items:
-  bennu/field-device: on
-  bennu/simulink-provider: on
-  bennu/modbus-polled: on
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on
   watcher-quiet: on

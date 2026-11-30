@@ -12,6 +12,6 @@ bennu:
 # (--settle), so the provider is up before the WRITE.
 items:
   fifo: on
-  bennu/field-device: on
-  bennu/simulink-provider: on
-  bennu/modbus-polled: on
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on

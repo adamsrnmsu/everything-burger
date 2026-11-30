@@ -1,5 +1,5 @@
 name: field-device
-kind: bennu
+kind: health
 type: field-device
 about: >
   The C++ field device on each RTU serves Modbus and gets its values from the

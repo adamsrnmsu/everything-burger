@@ -8,8 +8,8 @@ route: waterway-arm64
 apps: {branch: fix/caldera-agent-background, remote: fork}
 items:
   apps/caldera-agents: on
-  bennu/caldera-agent-background: on
-  bennu/field-device: on
-  bennu/simulink-provider: on
+  health/caldera-agent-background: on
+  health/field-device: on
+  health/simulink-provider: on
 overrides:
-  bennu/caldera-agent-background: {advisory: false}
+  health/caldera-agent-background: {advisory: false}

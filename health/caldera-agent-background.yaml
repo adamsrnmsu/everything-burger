@@ -1,5 +1,5 @@
 name: caldera-agent-background
-kind: bennu
+kind: health
 type: caldera-agent-background
 about: >
   Pins a caldera app bug on main (fix: sceptre-phenix-apps fix/caldera-agent-background):

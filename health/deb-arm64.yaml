@@ -1,5 +1,5 @@
 name: deb-arm64
-kind: bennu
+kind: health
 type: deb-arm64
 about: >
   The bennu deb burger built for the arm64 route is natively arm64 (bennu #78):

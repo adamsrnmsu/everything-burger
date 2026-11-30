@@ -7,9 +7,9 @@ apps: {prs: []}
 items:
   iperf: on
   disruption: on
-  bennu/field-device: on
-  bennu/simulink-provider: on
-  bennu/modbus-polled: on
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on
 runs:
   - name: iperf
     configure: [iperf]

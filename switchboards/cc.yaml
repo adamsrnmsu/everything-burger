@@ -9,6 +9,6 @@ apps: {prs: [209]}
 items:
   cc-empty-output: on
   cc-output-parsing: on
-  bennu/field-device: on
-  bennu/simulink-provider: on
-  bennu/modbus-polled: on
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on

@@ -3,6 +3,6 @@ about: upstream main on the arm64 waterway range
 route: waterway-arm64
 apps: {prs: []}
 items:
-  bennu/field-device: on
-  bennu/simulink-provider: on
-  bennu/modbus-polled: on
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on

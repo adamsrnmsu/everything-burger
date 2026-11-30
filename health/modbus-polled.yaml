@@ -1,5 +1,5 @@
 name: modbus-polled
-kind: bennu
+kind: health
 type: modbus-polled
 about: >
   Something (SCADA or OPC) holds an established Modbus connection to each RTU.

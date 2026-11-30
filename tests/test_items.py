@@ -31,7 +31,7 @@ def test_route_override_and_substitution(settings):
 
 
 def test_route_block_replaces_lists_and_types(settings):
-    item = load_item("bennu/field-device", settings)
+    item = load_item("health/field-device", settings)
     soap = resolve_item(item, load_route("soap", settings), None)
     assert [c["vm"]["expect"] for c in soap.verify if "expect" in c["vm"]] == ["bus-"]
     assert soap.verify[0]["vm"]["host"] == ["rtu-1", "rtu-2", "rtu-3", "rtu-4"]
@@ -41,7 +41,7 @@ def test_route_block_replaces_lists_and_types(settings):
 
 def test_modbus_polled_checks_dnp3_on_the_arm64_range(settings):
     # waterway-arm64's OPC gateway polls the RTUs over DNP3 (20000); nothing connects to 502
-    item = load_item("bennu/modbus-polled", settings)
+    item = load_item("health/modbus-polled", settings)
     arm = resolve_item(item, load_route("waterway-arm64", settings), None)
     est = "ss -Htn state established '( sport = :{} )' | grep -q ."
     assert [c["vm"]["run"] for c in arm.verify] == [est.format(20000)]
@@ -57,7 +57,7 @@ def test_override_replaces_lists(settings):
 
 
 def test_vm_dollar_brace_rejected(settings):
-    item = load_item("bennu/siren", settings)
+    item = load_item("health/siren", settings)
     item.verify = [{"vm": {"host": "siren", "run": "echo ${X}"}}]
     with pytest.raises(BurgerError, match=r"\$\{"):
         resolve_item(item, load_route("soap", settings), None)
@@ -119,13 +119,13 @@ def test_nested_fields_validated_at_load(settings, tmp_path, body, field):
     assert "zz.yaml" in str(e.value) and field in str(e.value)
 
 
-def test_expect_invalid_rejects_a_bennu_item(settings, tmp_path):
-    (tmp_path / "bennu").mkdir()
-    (tmp_path / "bennu" / "zz.yaml").write_text(
-        "name: x\nkind: bennu\ntype: x\nexpect_invalid: x\n"
+def test_expect_invalid_rejects_a_health_item(settings, tmp_path):
+    (tmp_path / "health").mkdir()
+    (tmp_path / "health" / "zz.yaml").write_text(
+        "name: x\nkind: health\ntype: x\nexpect_invalid: x\n"
     )
     with pytest.raises(BurgerError, match="expect_invalid needs kind scorch or app"):
-        load_item("bennu/zz", dataclasses.replace(settings, root=tmp_path))
+        load_item("health/zz", dataclasses.replace(settings, root=tmp_path))
 
 
 def test_board_override_verify_validated(settings):
@@ -199,7 +199,7 @@ def test_template_examples_load_uncommented(settings, tmp_path, kind):
 def test_all_items_reads_the_folder_of_each_kind(settings, tmp_path, monkeypatch):
     """all_items finds items in the folders KIND_DIRS names, components by bare name."""
     monkeypatch.setattr(
-        items_mod, "KIND_DIRS", {"scorch": "components", "app": "apps", "bennu": "elsewhere"}
+        items_mod, "KIND_DIRS", {"scorch": "components", "app": "apps", "health": "elsewhere"}
     )
     for kind, folder in items_mod.KIND_DIRS.items():
         (tmp_path / folder).mkdir()
@@ -209,6 +209,20 @@ def test_all_items_reads_the_folder_of_each_kind(settings, tmp_path, monkeypatch
         for i in all_items(dataclasses.replace(settings, root=tmp_path))
     )
     assert refs == ["apps/zz.yaml", "components/zz.yaml", "elsewhere/zz.yaml"]
+
+
+def test_old_bennu_ref_names_health(settings):
+    """A ref written before the rename says what it is called now."""
+    with pytest.raises(BurgerError, match="bennu/field-device is now health/field-device"):
+        load_item("bennu/field-device", settings)
+
+
+def test_old_kind_names_health(settings, tmp_path):
+    s = _item_settings(
+        settings, tmp_path, "name: zz\nkind: bennu\ntype: zz\nabout: hi\n", where="health"
+    )
+    with pytest.raises(BurgerError, match="kind: bennu is now kind: health"):
+        load_item("health/zz", s)
 
 
 def test_fifo_sends_the_tunable_tag_count(settings, monkeypatch):
@@ -229,7 +243,7 @@ def _item_settings(settings, tmp_path, text, where="components"):
         ("kind: scorch\ntype: x\n", "missing field 'name'"),
         ("name: x\ntype: x\n", "missing field 'kind'"),
         ("name: x\nkind: scorch\n", "missing field 'type'"),
-        (HEAD.replace("scorch", "thing"), "kind 'thing' must be one of scorch, app, bennu"),
+        (HEAD.replace("scorch", "thing"), "kind 'thing' must be one of scorch, app, health"),
         (HEAD + "stages: [start, boom]\n", "unknown stage 'boom'"),
     ],
 )
@@ -315,7 +329,7 @@ def test_expect_nodes_needs_a_validate_only_app_without_expect_invalid(settings,
 )
 def test_caldera_agent_journal_check_needs_the_marker(settings, journal, out):
     # absence of the marker must not pass: a missing line proves nothing
-    run = load_item("bennu/caldera-agent-background", settings).verify[1]["vm"]["run"]
+    run = load_item("health/caldera-agent-background", settings).verify[1]["vm"]["run"]
     awk = run.split("--no-pager | ", 1)[1]
     got = subprocess.run(
         ["sh", "-c", f"awk {awk[4:]}"], input=journal, capture_output=True, text=True

@@ -36,7 +36,7 @@ def test_list_shows_boards_and_items(capsys):
     assert main(["list"]) == 0
     text = capsys.readouterr().out
     assert "integrate" in text
-    assert "bennu/field-device" in text
+    assert "health/field-device" in text
     assert "validate-only" in text
 
 

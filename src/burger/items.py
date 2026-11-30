@@ -15,11 +15,11 @@ ITEM_FIELDS = {
     *"verify waterway soap site mitm-arm64 waterway-arm64".split(),
 }
 # Each kind of item and the folder its files live in (a components/ item is named bare).
-KIND_DIRS = {"scorch": "components", "app": "apps", "bennu": "bennu"}
+KIND_DIRS = {"scorch": "components", "app": "apps", "health": "health"}
 KIND_TITLES = {
     "scorch": "SCORCH components",
     "app": "phēnix apps",
-    "bennu": "bennu",
+    "health": "health items",
 }  # docs headings
 KINDS = tuple(KIND_DIRS)
 STAGES = ("configure", "start", "stop", "cleanup")
@@ -125,6 +125,10 @@ def _check_header(path: Path, doc: dict) -> None:
     for key in ("name", "kind", "type"):
         if key not in doc:
             raise BurgerError(f"{path}: missing field '{key}'")
+    if doc["kind"] == "bennu":
+        raise BurgerError(
+            f"{path}: kind: bennu is now kind: health (the folder bennu/ is now health/)"
+        )
     if doc["kind"] not in KINDS:
         raise BurgerError(f"{path}: kind '{doc['kind']}' must be one of {', '.join(KINDS)}")
     stages = doc.get("stages") or []
@@ -136,7 +140,7 @@ def _check_expect_invalid(path: Path, doc: dict) -> None:
     if not (pattern := str(doc.get("expect_invalid") or "")):
         return
     # a config that must be rejected can never run, so it is judged offline
-    if doc["kind"] == "bennu" or doc.get("routes"):
+    if doc["kind"] == "health" or doc.get("routes"):
         raise BurgerError(f"{path}: expect_invalid needs kind scorch or app and `routes: []`")
     try:
         re.compile(pattern)
@@ -196,6 +200,10 @@ def scenario_app(i: Item) -> dict:
 
 
 def load_item(ref: str, settings: Settings) -> Item:
+    if ref.startswith("bennu/"):
+        raise BurgerError(
+            f"{ref} is now health/{ref.removeprefix('bennu/')} (the folder bennu/ is now health/)"
+        )
     path = settings.root / (ref if "/" in ref else f"{KIND_DIRS['scorch']}/{ref}")
     path = path.with_suffix(".yaml")
     if not path.is_file():

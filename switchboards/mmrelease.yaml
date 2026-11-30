@@ -10,9 +10,9 @@ minimega: {branch: master, remote: upstream}
 phenix: {pr: 576}
 probes: [mm-bindings, mm-capture, workflow-vars]
 items:
-  bennu/field-device: on
-  bennu/simulink-provider: on
-  bennu/modbus-polled: on
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on
   mm: on
   pcap: on
   tcpdump: on

@@ -161,7 +161,7 @@ def test_explicit_runs_must_place_enabled_items(settings):
 
 
 def test_explicit_runs_keep_advisory_extras(settings):
-    comps, runs = compose(with_items(settings, "provider", "erspan", "bennu/siren"), MAN)
+    comps, runs = compose(with_items(settings, "provider", "erspan", "health/siren"), MAN)
     by_name = {r["name"]: r for r in runs}
     assert "erspan" in json.dumps(by_name["extras-erspan"])
     assert by_name["extras-siren"]["start"] == ["health-siren"]

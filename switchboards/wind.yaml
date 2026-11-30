@@ -5,6 +5,6 @@ about: "wind-turbine app on upstream main, on the arm64 waterway range"
 route: waterway-arm64
 apps: {prs: []}
 items:
-  bennu/field-device: on
-  bennu/simulink-provider: on
+  health/field-device: on
+  health/simulink-provider: on
   apps/wind-turbine: on

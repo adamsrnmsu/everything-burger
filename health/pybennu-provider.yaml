@@ -1,5 +1,5 @@
 name: pybennu-provider
-kind: bennu
+kind: health
 type: pybennu-provider
 about: >
   pybennu-power-solver (PyPower) runs as the provider and loguru writes its

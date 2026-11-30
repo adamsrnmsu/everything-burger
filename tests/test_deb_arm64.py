@@ -5,7 +5,7 @@ from burger.switchboard import load_switchboard, resolve
 
 def judge(settings, bennu):
     ctx = type("C", (), {"manifest": {"bennu": bennu}})()
-    return load(load_item("bennu/deb-arm64", settings), "judge_deb_arm64")(ctx)
+    return load(load_item("health/deb-arm64", settings), "judge_deb_arm64")(ctx)
 
 
 NATIVE = {"deb_file": "bennu-6.0.1-g1_arm64.deb", "deb_arch": "arm64", "relabel_needed": False}

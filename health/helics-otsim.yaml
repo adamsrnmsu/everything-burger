@@ -1,5 +1,5 @@
 name: helics-otsim
-kind: bennu
+kind: health
 type: helics-otsim
 about: >
   The helics app building a broker tree from the federates other apps announce.

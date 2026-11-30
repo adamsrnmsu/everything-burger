@@ -9,6 +9,6 @@ apps: {prs: [206]}
 items:
   trafficgen: on
   # waterway base-health items (the rig is healthy before the traffic run)
-  bennu/field-device: on
-  bennu/simulink-provider: on
-  bennu/modbus-polled: on
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on

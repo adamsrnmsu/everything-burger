@@ -15,9 +15,9 @@ items:
   ettercap: on
   mitm-capture: on
   # confirm the RTUs actually serve Modbus, so there is traffic to intercept
-  bennu/field-device: on
-  bennu/simulink-provider: on
-  bennu/modbus-polled: on
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on
   # holds the start stage open so ettercap is still poisoning while the capture
   # sees OPC's 1 s polls: start stages run back to back, so without it ettercap
   # is stopped ~0.2 s after it starts (holds items sort last in start)

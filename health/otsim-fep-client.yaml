@@ -1,5 +1,5 @@
 name: otsim-fep-client
-kind: bennu
+kind: health
 type: otsim-fep-client
 about: >
   Pins an ot-sim app bug on main: an fd-client behind a fep should poll what the fep

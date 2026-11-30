@@ -52,9 +52,9 @@ items:
   apps/mgmt_tap: on
   # otsim before helics: helics counts the helics/federate annotations otsim adds
   apps/otsim: on
-  bennu/otsim-fep-client: on
+  health/otsim-fep-client: on
   apps/helics: on
-  bennu/helics-otsim: on
+  health/helics-otsim: on
   apps/helics-no-broker: on
   apps/wireguard: on
   apps/protonuke: on
@@ -64,9 +64,9 @@ items:
   apps/scale-wind-bad-density: on
   apps/scale-builtin-expands: on
   apps/scale-wind-expands: on
-  bennu/field-device: on
-  bennu/simulink-provider: on
-  bennu/modbus-polled: on
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on
 overrides:
   pcap:
     config:

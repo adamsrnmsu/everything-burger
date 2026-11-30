@@ -11,7 +11,7 @@ bennu:
   pr: 80
   install: [deb]
 items:
-  bennu/field-device: on
-  bennu/simulink-provider: on
-  bennu/modbus-polled: on
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on
   logctl: on

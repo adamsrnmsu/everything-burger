@@ -6,10 +6,10 @@ about: "ignition app on upstream main: DNP3 device and ot-sim-named tags for the
 route: waterway-arm64
 apps: {prs: []}
 items:
-  bennu/field-device: on
-  bennu/simulink-provider: on
+  health/field-device: on
+  health/simulink-provider: on
   apps/otsim: on
-  bennu/otsim-fep-client: on
+  health/otsim-fep-client: on
   apps/helics: on
-  bennu/helics-otsim: on
+  health/helics-otsim: on
   apps/ignition: on

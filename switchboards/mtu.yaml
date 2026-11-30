@@ -13,6 +13,6 @@ bennu:
 items:
   publish-fragments: on
   disruption: on
-  bennu/power-solver: on
+  health/power-solver: on
 overrides:
   disruption: {config: {run_duration: 60}}

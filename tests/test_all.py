@@ -15,7 +15,7 @@ from burger.routes import load_route
 from burger.switchboard import all_switchboards, load_switchboard
 from tests.conftest import MAN, ROOT_SETTINGS, make_ctx, res
 
-ITEMS = {  # keyed the way a switchboard names them: "pcap", "bennu/field-device"
+ITEMS = {  # keyed the way a switchboard names them: "pcap", "health/field-device"
     str(i.path.relative_to(ROOT_SETTINGS.root).with_suffix("")).removeprefix("components/"): i
     for i in all_items(ROOT_SETTINGS)
 }

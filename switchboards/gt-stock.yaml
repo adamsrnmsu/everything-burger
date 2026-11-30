@@ -7,7 +7,7 @@ apps: {prs: []}
 services: [groundtruth-es]
 items:
   apps/mgmt_tap: on
-  bennu/field-device: on
-  bennu/simulink-provider: on
-  bennu/modbus-polled: on
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on
   groundtruth: on

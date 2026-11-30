@@ -7,9 +7,9 @@ services: [mirror-decoy]
 probes: [mirror-subnet]
 items:
   apps/mirror: on
-  bennu/field-device: on
-  bennu/simulink-provider: on
-  bennu/modbus-polled: on
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on
   # holds the start stage open 30 s so the monitor's tcpdump sees mirrored polls
   disruption: on
 overrides:

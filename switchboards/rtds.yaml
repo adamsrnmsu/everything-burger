@@ -13,7 +13,7 @@ items:
   providerdata: on
   collector: on
   disruption: on
-  bennu/pybennu-provider: on
+  health/pybennu-provider: on
 overrides:
   disruption: {config: {permutation: 0, run_duration: 120}}
 runs:

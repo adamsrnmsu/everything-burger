@@ -26,9 +26,9 @@ items:
   apps/mirror: on
   apps/helics: on
   apps/helics-no-broker: on
-  bennu/field-device: on
-  bennu/simulink-provider: on
-  bennu/modbus-polled: on
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on
 overrides:
   vmstats:
     # no vms: the component picks every Linux node itself
