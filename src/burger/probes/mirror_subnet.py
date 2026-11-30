@@ -22,28 +22,46 @@ def _exp(host, name: str) -> dict:
     return json.loads(got.stdout)
 
 
+def _mirror_targets(spec: dict) -> list:
+    apps = (spec.get("scenario") or {}).get("apps") or []
+    app = next((a for a in apps if a.get("name") == "mirror"), {})
+    return app.get("hosts") or []
+
+
+def _nodes(spec: dict) -> dict:
+    nodes = (spec.get("topology") or {}).get("nodes") or []
+    return {(n.get("general") or {}).get("hostname"): n for n in nodes}
+
+
+def _iface_addr(node: dict, want: str | None) -> str:
+    """The last interface named `want` that has an address, as address/mask; else ''."""
+    addr = ""
+    for i in (node.get("network") or {}).get("interfaces") or []:
+        if i.get("name") == want and i.get("address"):
+            addr = f"{i['address']}/{i.get('mask', 24)}"
+    return addr
+
+
 def _hosts(exp: dict) -> dict[str, str]:
     """Mirror target hostname -> its mirror interface's address/mask, from the topology."""
     spec = exp.get("spec") or {}
-    apps = (spec.get("scenario") or {}).get("apps") or []
-    app = next((a for a in apps if a.get("name") == "mirror"), None)
-    nodes = {
-        (n.get("general") or {}).get("hostname"): n
-        for n in (spec.get("topology") or {}).get("nodes") or []
-    }
+    nodes = _nodes(spec)
     out = {}
-    for h in (app or {}).get("hosts") or []:
+    for h in _mirror_targets(spec):
         want = (h.get("metadata") or {}).get("interface")
-        node = nodes.get(h.get("hostname")) or {}
-        for i in (node.get("network") or {}).get("interfaces") or []:
-            if i.get("name") == want and i.get("address"):
-                out[h["hostname"]] = f"{i['address']}/{i.get('mask', 24)}"
+        addr = _iface_addr(nodes.get(h.get("hostname")) or {}, want)
+        if addr:
+            out[h["hostname"]] = addr
     return out
+
+
+def _mirror_status(exp: dict) -> dict:
+    return ((exp.get("status") or {}).get("apps") or {}).get("mirror") or {}
 
 
 def _subnets(exp: dict) -> set:
     nets = {ipaddress.ip_interface(a).network for a in _hosts(exp).values()}
-    st = ((exp.get("status") or {}).get("apps") or {}).get("mirror") or {}
+    st = _mirror_status(exp)
     if st.get("subnet"):
         nets.add(ipaddress.ip_network(st["subnet"], strict=False))
     return nets
@@ -55,51 +73,62 @@ def _ovs(host, s, *args) -> str:
     return got.stdout.strip() if not got.returncode else f"<{(got.stderr or '').strip()}>"
 
 
+def _row(check: str, ok: bool, why: str) -> Row:
+    return Row(ITEM, check, "ok" if ok else "FAIL", "" if ok else why, [])
+
+
+def _status_row(st: dict) -> Row:
+    mirrors = st.get("mirrors") or {}
+    ok = bool(st.get("subnet") and mirrors)
+    why = (
+        f"no mirror app status (subnet {st.get('subnet')!r}, {len(mirrors)} mirrors): "
+        "post-start failed without failing the stage"
+    )
+    return _row("post-start status", ok, why)
+
+
+def _gre_row(host, s, vm: str, cfg: dict) -> Row:
+    port, ip = cfg.get("mirrorName", ""), cfg.get("ip", "")
+    kind = _ovs(host, s, "get", "interface", port, "type")
+    remote = _ovs(host, s, "get", "interface", port, "options:remote_ip").strip('"')
+    err = _ovs(host, s, "get", "interface", port, "error").strip('"')
+    ok = kind == "gre" and remote == ip and err in ("[]", "")
+    why = f"port {port}: type {kind}, remote_ip {remote}, want {ip}, error {err}"
+    return _row(f"gre port {vm}", ok, why)
+
+
+def _addr_row(vm: str, ip: str, addr: str, net) -> Row:
+    ok = bool(addr) and addr.split("/")[0] == ip and ipaddress.ip_address(ip) in net
+    why = f"topology {addr or 'none'}, status ip {ip}, subnet {net}"
+    return _row(f"target address {vm}", ok, why)
+
+
+def _other_names(host, name: str) -> list[str]:
+    data = host.api("/experiments") or {}
+    others = (data.get("experiments") if isinstance(data, dict) else data) or []
+    return [n for n in (o.get("name") for o in others) if n and n != name]
+
+
+def _clashes(host, name: str, net) -> list[str]:
+    return [
+        n for n in _other_names(host, name) if any(o.overlaps(net) for o in _subnets(_exp(host, n)))
+    ]
+
+
 def run(host, s, res, man) -> list[Row]:
     name = res.board.exp
     exp = _exp(host, name)
-    st = ((exp.get("status") or {}).get("apps") or {}).get("mirror") or {}
-    rows = []
-
-    def add(check, ok, why):
-        rows.append(Row(ITEM, check, "ok" if ok else "FAIL", "" if ok else why, []))
-
-    mirrors = st.get("mirrors") or {}
-    add(
-        "post-start status",
-        bool(st.get("subnet") and mirrors),
-        f"no mirror app status (subnet {st.get('subnet')!r}, {len(mirrors)} mirrors): "
-        "post-start failed without failing the stage",
-    )
+    st = _mirror_status(exp)
+    rows = [_status_row(st)]
     if not st.get("subnet"):
         return rows
     net = ipaddress.ip_network(st["subnet"], strict=False)
 
     targets = _hosts(exp)
-    for vm, cfg in sorted(mirrors.items()):
-        port, ip = cfg.get("mirrorName", ""), cfg.get("ip", "")
-        kind = _ovs(host, s, "get", "interface", port, "type")
-        remote = _ovs(host, s, "get", "interface", port, "options:remote_ip").strip('"')
-        err = _ovs(host, s, "get", "interface", port, "error").strip('"')
-        add(
-            f"gre port {vm}",
-            kind == "gre" and remote == ip and err in ("[]", ""),
-            f"port {port}: type {kind}, remote_ip {remote}, want {ip}, error {err}",
-        )
-        addr = targets.get(vm, "")
-        add(
-            f"target address {vm}",
-            bool(addr) and addr.split("/")[0] == ip and ipaddress.ip_address(ip) in net,
-            f"topology {addr or 'none'}, status ip {ip}, subnet {net}",
-        )
+    for vm, cfg in sorted((st.get("mirrors") or {}).items()):
+        rows.append(_gre_row(host, s, vm, cfg))
+        rows.append(_addr_row(vm, cfg.get("ip", ""), targets.get(vm, ""), net))
 
-    clash = []
-    data = host.api("/experiments") or {}
-    for other in (data.get("experiments") if isinstance(data, dict) else data) or []:
-        oname = other.get("name")
-        if not oname or oname == name:
-            continue
-        if any(n.overlaps(net) for n in _subnets(_exp(host, oname))):
-            clash.append(oname)
-    add("subnet unique", not clash, f"{net} also used by {', '.join(clash)}")
+    clash = _clashes(host, name, net)
+    rows.append(_row("subnet unique", not clash, f"{net} also used by {', '.join(clash)}"))
     return rows
