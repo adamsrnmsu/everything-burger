@@ -1,0 +1,13 @@
+# The provider's values reach the wire: bennu-capture, a phēnix experiment capture of the ICS
+# VLAN, records rtu-1's DNP3 polling while disruption holds the start stage open 30 s, and
+# tshark must find the analog values rtu-1's outstation serves. Needs minimega 3.4.0+. A write is not part of it: the arm64 range's Simulink solver republishes
+# every tag within seconds, so a value written with bennu-probe never holds (see bennu-capture).
+about: "rtu-1's DNP3 analog values on the wire, dissected with tshark (waterway-arm64)"
+route: waterway-arm64
+apps: {prs: []}
+items:
+  captures/bennu-capture: on
+  health/field-device: on
+  health/simulink-provider: on
+  # holds the start stage open 30 s so the capture spans real polls
+  disruption: on

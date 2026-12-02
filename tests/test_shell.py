@@ -265,3 +265,81 @@ def test_mmg_reads_the_error_line_under_the_real_run_contract(settings):
     assert StrictHost({"docker exec minimega": err}, settings).mmg("capture").returncode == 1
     down = subprocess.CompletedProcess(cmd, 3, "", "no such container")
     assert StrictHost({"docker exec minimega": down}, settings).mmg("capture").returncode == 3
+
+
+def test_stream_hands_over_merged_lines_and_the_exit_code():
+    lines = []
+    res = Host.stream(["sh", "-c", "echo out; echo err >&2; exit 3"], lines.append)
+    assert res.returncode == 3
+    assert sorted(lines) == ["err\n", "out\n"]
+
+
+def test_run_streams_into_the_live_view(monkeypatch, settings):
+    from burger import ui
+
+    view = ui.RunView(("build",))
+    monkeypatch.setattr(ui, "_view", view)
+    host = Host(settings)
+    assert host.run(["sh", "-c", "echo building"]).returncode == 0
+    assert list(view.output) == ["building"]
+    with pytest.raises(BurgerError, match="command failed \\(4\\)"):
+        host.run(["sh", "-c", "echo bad; exit 4"])
+    assert host.run(["sh", "-c", "exit 5"], check=False).returncode == 5
+
+
+@pytest.mark.parametrize(
+    "live,kw,streams",
+    [
+        (True, {}, True),
+        (True, {"cwd": "/"}, True),
+        (False, {}, False),
+        (True, {"capture": True}, False),
+        (True, {"stdout": subprocess.DEVNULL}, False),
+        (True, {"input": "x"}, False),
+    ],
+)
+def test_run_streams_only_uncaptured_output_under_a_live_view(
+    monkeypatch, settings, live, kw, streams
+):
+    from burger import ui
+
+    monkeypatch.setattr(ui, "_view", ui.RunView(("build",)) if live else None)
+    streamed = []
+    monkeypatch.setattr(
+        Host,
+        "stream",
+        staticmethod(
+            lambda cmd, f, **k: streamed.append(cmd) or subprocess.CompletedProcess(cmd, 0)
+        ),
+    )
+    monkeypatch.setattr(
+        subprocess, "run", lambda cmd, **k: subprocess.CompletedProcess(cmd, 0, "", "")
+    )
+    Host(settings).run(["true"], **kw)
+    assert bool(streamed) == streams
+
+
+def test_stream_returns_the_last_lines(monkeypatch):
+    from burger import shell
+
+    monkeypatch.setattr(shell, "TAIL", 2)
+    res = Host.stream(["sh", "-c", "echo a; echo b; echo c"], lambda line: None)
+    assert res.stdout == "b\nc\n"
+
+
+def test_a_streamed_failure_keeps_its_output_tail_and_logs_each_line(monkeypatch, settings):
+    from loguru import logger
+
+    from burger import ui
+
+    monkeypatch.setattr(ui, "_view", ui.RunView(("build",)))
+    logged = []
+    hid = logger.add(lambda m: logged.append(m.record["message"]), level="DEBUG")
+    try:
+        with pytest.raises(
+            BurgerError, match=r"command failed \(1\)[^\n]*\nstep 1/2\nstep 2/2: boom\n$"
+        ):
+            Host(settings).run(["sh", "-c", "echo step 1/2; echo 'step 2/2: boom'; exit 1"])
+    finally:
+        logger.remove(hid)
+    assert "| step 1/2" in logged and "| step 2/2: boom" in logged

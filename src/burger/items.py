@@ -15,11 +15,12 @@ ITEM_FIELDS = {
     *"verify waterway soap site mitm-arm64 waterway-arm64".split(),
 }
 # Each kind of item and the folder its files live in (a components/ item is named bare).
-KIND_DIRS = {"scorch": "components", "app": "apps", "health": "health"}
+KIND_DIRS = {"scorch": "components", "app": "apps", "health": "health", "capture": "captures"}
 KIND_TITLES = {
     "scorch": "SCORCH components",
     "app": "phēnix apps",
     "health": "health items",
+    "capture": "experiment captures",
 }  # docs headings
 KINDS = tuple(KIND_DIRS)
 STAGES = ("configure", "start", "stop", "cleanup")
@@ -32,6 +33,7 @@ CHECK_KEYS = {
     "port": ("host", "port"),
     "files": ("glob",),
     "pcap": ("glob",),
+    "protocol": ("glob", "filter"),
     "csv": ("glob",),
     "log": ("glob",),
     "json": ("glob", "field"),
@@ -44,6 +46,7 @@ OPTIONAL_KEYS = {
     "port": ("state", "expect"),
     "files": ("min", "min_bytes"),
     "pcap": ("tcp_port", "udp_port", "ip_proto", "min_packets", "max_fragments", "src", "dst"),
+    "protocol": ("fields", "min_packets"),
     "csv": ("min_rows", "columns"),
     "log": ("contains", "lacks"),
     "json": ("equals", "matches", "exists"),

@@ -1,6 +1,7 @@
 import datetime as dt
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -9,7 +10,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from burger import minimega, phenix
+from burger import capture, minimega, phenix
 from burger.bennu import bennu_startup, build_bennu
 from burger.checks.status import collect_status, evaluate
 from burger.compose import compose
@@ -512,11 +513,39 @@ def _scorch_failed(res, settings, host, run: dict, i: int, since: str, judge, ti
     return [r for r in rows if r[3] == "FAIL"]
 
 
-def _log_gave_up(health: bool, i: int, attempt: int, failed: list, log) -> None:
+# How phenix-apps' SCORCH components log what they run on a VM, and a command's exit code.
+_VM_CMD = re.compile(r"(?:executing command|receiving file) '(.*)' (?:in|from) VM ([\w.-]+)", re.S)
+_EXIT = re.compile(r"exit code of '(-?\d+)'")
+
+
+def _last_vm_command(docs: list) -> tuple[str, str] | None:
+    """(VM, command) of the last command a stage's status-file logs show it running."""
+    for line in reversed([ln for d in docs for ln in d.get("logs") or []]):
+        if m := _VM_CMD.search(line):
+            return m[2], " ".join(m[1].split())
+    return None
+
+
+def _describe_failure(row, results: dict) -> str:
+    """A FAIL row traced back: its component/stage, detail, the VM and command its stage
+    last ran, and that command's exit code, where the status files say."""
+    _, comp, stage, _, detail = row
+    docs = results.get((comp, stage), [])
+    parts = [f"{comp}/{stage}: {detail}" if comp else detail]
+    if found := _last_vm_command(docs):
+        parts.append(f"VM {found[0]}: {found[1][:200]}")
+    if codes := _EXIT.findall(
+        "\n".join([detail, *(ln for d in docs for ln in d.get("logs") or [])])
+    ):
+        parts.append(f"exit code {codes[-1]}")
+    return "; ".join(parts)
+
+
+def _log_gave_up(health: bool, i: int, attempt: int, failed: list, log, why: str) -> None:
     if health:
         logger.warning("run {} (health) still failing at the --settle cap: {}", i, failed[0][4])
     # one line: the full SCORCH output is already in the attempt log
-    logger.warning("run {} attempt {} failed: {} (output: {})", i, attempt, failed[0][4], log)
+    logger.warning("run {} attempt {} failed: {} (output: {})", i, attempt, why, log)
 
 
 def _write_attempt_log(res, settings, i: int, attempt: int, output: str):
@@ -581,7 +610,9 @@ def _scorch_run(res, settings, host, runs, i, judge, settle, clock, first_cap) -
             now = clock.time()
             length = now - began
             if now + 60 + length > deadline:
-                _log_gave_up(health, i, attempt, failed, log)
+                dst = board_dir(settings, res.board.name) / "results" / f"run-{i}"
+                why = _describe_failure(failed[0], collect_status(dst, since))
+                _log_gave_up(health, i, attempt, failed, log, why)
                 return
             left = deadline - now  # >= 60 here: the cap check above returned otherwise
             say(
@@ -596,6 +627,20 @@ def _scorch_run(res, settings, host, runs, i, judge, settle, clock, first_cap) -
                 log,
             )
             clock.sleep(60)
+
+
+def _with_captures(host, settings, res, runs, run, run_one) -> None:
+    """Run each run (or only run), with the board's experiment captures from the end of the
+    health run to the last run's, stopped also when a run raises."""
+    started = None
+    try:
+        for i in range(len(runs)) if run is None else [run]:
+            if started is None and runs[i].get("name") != "health":
+                started = capture.start(host, settings, res)
+            run_one(i)
+    finally:
+        if started:
+            capture.stop(host, settings, res, started)
 
 
 def scorch(
@@ -618,6 +663,9 @@ def scorch(
     expect = {i.name: i.expect_error for i in res.items if i.expect_error}
     if run is not None and not 0 <= run < len(runs):
         raise BurgerError(f"switchboard '{name}' has runs 0-{len(runs) - 1}")
-    for i in range(len(runs)) if run is None else [run]:
-        _scorch_run(res, settings, host, runs, i, (background, expect), settle, clock, first_cap)
+    how = (background, expect)
+    _with_captures(
+        host, settings, res, runs, run,
+        lambda i: _scorch_run(res, settings, host, runs, i, how, settle, clock, first_cap),
+    )  # fmt: skip
     logger.success("scorch done; next: burger verify {}", name)

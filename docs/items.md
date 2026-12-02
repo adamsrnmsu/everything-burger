@@ -1,8 +1,9 @@
 # Items
 
 An item is one YAML file: `components/` (kind `scorch`, SCORCH components), `apps/`
-(kind `app`, phēnix apps added to the scenario) or `health/` (kind `health`, checks
-run inside the VMs by the health run, with no config of their own). The
+(kind `app`, phēnix apps added to the scenario), `health/` (kind `health`, checks
+run inside the VMs by the health run, with no config of their own) or `captures/`
+(kind `capture`, a phēnix experiment capture, below). The
 [glossary](glossary.md) has the terms. The
 fields, with comments, are in the template `burger new` copies. The ones
 that matter: `about` (what it does and what a pass means), `routes` (where it
@@ -28,6 +29,22 @@ with `bennu-probe` (its `--tag` takes the whole comma-separated batch), and a
 python check passes only if the provider ACKs. A vm check also fails on a FIFO
 error in `/etc/sceptre/log/provider.log`. Stock bennu's 64 KiB pipe fills at
 the 257th record, so this item is meant to FAIL there.
+
+A `capture` item is one phēnix experiment capture: `config.vlans` (VLAN aliases,
+empty for all) and `config.filter` (BPF) go to `phenix experiment capture start`.
+`scorch` starts it once the health run is done and stops it after the board's last
+run, also when a run fails, then copies the file into
+`work/<switchboard>/results/capture/<name>/`, where the item's checks read it. It
+needs minimega 3.4.0 or later and a phēnix with experiment captures; a refused start
+(or a file that did not come back) is one `experiment capture` FAIL row with
+phēnix's answer. The capture spans only the time the runs take, so pair it with an
+item that holds a run open (`disruption`).
+
+`bennu-capture` (`captures/bennu-capture.yaml`) captures the ICS VLAN's DNP3 on
+`waterway-arm64` and the `protocol` check must find rtu-1's analog values, among
+them lowerwater.height (5). It writes nothing first: the range's Simulink solver
+republishes every published tag within seconds, so a `bennu-probe` write is ACKed
+and then overwritten before it reaches the wire.
 
 `modbus-churn` (`components/modbus-churn.yaml` and `.py`) is a live check for
 bennu #79: a `cc` command on the first RTU opens, reads one register from and

@@ -22,6 +22,7 @@ that still needs an open PR runs on `integrate` (and its PR's board) and joins
 | disruption | `disruption` (baseline hold); offline `disruption-dos` | `main` | |
 | pcap | `pcap` per-VM filters (rtu-1, rtu-2) and JSON; offline `pcap-alias` | `main` (`harden`), `capture` (arm64) | JSON conversion on arm64 needs the Lima host's AppArmor `tshark` profile disabled (burger-dx0) |
 | tcpdump | `tcpdump` on the `monitor` VM, Modbus + GRE, JSON conversion with a `.jsonl` check (#168); offline `tcpdump-alias` (the old `convertToJSON` key) | `main` (`harden`), `capture` (arm64) | JSON conversion on arm64 needs the Lima host's AppArmor `tshark` profile disabled (burger-dx0) |
+| experiment capture + tshark | `captures/bennu-capture`: a phēnix experiment capture of the ICS VLAN (minimega 3.4.0+), rtu-1's DNP3 dissected by the `protocol` check (tshark in the phēnix container); lowerwater.height (5) must be on the wire | `ww-values` (arm64) | a value written through bennu-probe (the arm64 range's Simulink solver republishes every tag within seconds; burger-3x1); soap (no arm64 route); several cluster hosts |
 | mm | bridge + per-VM captures, conversion | `main` (`harden`), `capture` (arm64) | JSON conversion on arm64 needs the Lima host's AppArmor `tshark` profile disabled (burger-dx0) |
 | pipe | `pipe`; offline `pipe-bad-name` must be rejected | `main` (`harden`) | |
 | hoststats | `hoststats` | `main` | |

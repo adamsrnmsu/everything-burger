@@ -190,6 +190,28 @@ The containers and bennu layers refuse while any phēnix experiment is running;
 `--force` skips that check. Existing experiments hold their disks on the old
 `bennu.qc2`, so stop them first.
 
+## Lima rig: minimega 3.4.0 and phēnix main
+
+`capture` items (`ww-values`) need phēnix experiment captures: minimega 3.4.0 or
+later and a phēnix that has `phenix experiment capture`. The rig's stock images come
+from the range's `docker/Makefile`, built from clean checkouts so your working trees
+stay as they are:
+
+```bash
+git -C ~/git/minimega worktree add --detach ~/git/minimega-wt-master origin/master
+git -C ~/git/sceptre-phenix worktree add --detach ~/git/sceptre-phenix-wt-main origin/main
+limactl shell phenix bash -lc 'for i in phenix:arm64 minimega:arm64-kvm minimega:arm64; do docker tag $i $i-pre-$(date +%Y%m%d); done'
+limactl shell phenix bash -lc 'sudo make -C ~/git/phenix-waterway-range/docker \
+  MM_SRC=~/git/minimega-wt-master PHENIX_SRC=~/git/sceptre-phenix-wt-main \
+  MM_CTX=/var/tmp/minimega-src-master PHENIX_CTX=/var/tmp/sceptre-phenix-src-main images up'
+limactl shell phenix bash -lc 'docker exec phenix phenix mm version'   # 3.4.0 or later
+```
+
+Stop every experiment first: `up` recreates both containers. To roll back, tag the
+`-pre-<date>` images back to `phenix:arm64`, `minimega:arm64-kvm` and
+`minimega:arm64`, then `make ... up` again. The new phēnix reinstalls upstream apps,
+so run `./burger install <board>` (or `run`) afterwards.
+
 ## Lima rig: tshark AppArmor must be disabled
 
 The `capture` board converts pcaps to JSON (`*.jsonl` checks) with tshark inside

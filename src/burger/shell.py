@@ -5,12 +5,28 @@ import shutil
 import subprocess
 import urllib.error
 import urllib.request
+from collections import deque
 from pathlib import Path
 
 from loguru import logger
 
+from burger import ui
 from burger.config import GIT_SAFE, BurgerError, Settings
 from burger.site import redact
+
+TAIL = 20  # lines of a streamed command's output kept for its error message
+
+
+def _failed(cmd: list[str], res, shown: bool) -> BurgerError:
+    """A failed command's error, with its output when it was captured or streamed."""
+    detail = f"\n{res.stdout}{res.stderr}" if shown else ""
+    return BurgerError(redact(f"command failed ({res.returncode}): {shlex.join(cmd)}{detail}"))
+
+
+def _shown(line: str) -> None:
+    """A streamed line: into the output pane, and into burger.log (debug)."""
+    logger.debug("| {}", line.rstrip("\n"))
+    ui.output(line)
 
 
 class Host:
@@ -34,18 +50,32 @@ class Host:
     def run(self, cmd, check=True, capture=False, **kw):
         cmd, kw = self._wrap([str(c) for c in cmd], kw)
         logger.debug("+ {}", redact(shlex.join(cmd)))
+        streamed = not capture and kw.keys() <= {"cwd", "env"} and ui.is_live()
         try:
-            res = subprocess.run(cmd, check=False, text=True, capture_output=capture, **kw)
+            if streamed:  # into the live view's output pane, not the terminal under it
+                res = self.stream(cmd, _shown, **kw)
+            else:
+                res = subprocess.run(cmd, check=False, text=True, capture_output=capture, **kw)
         except FileNotFoundError:
             if check:
                 raise BurgerError(f"{cmd[0]} not found on PATH") from None
             return subprocess.CompletedProcess(cmd, 127, "", f"{cmd[0]} not found")
         if check and res.returncode != 0:
-            detail = f"\n{res.stdout}{res.stderr}" if capture else ""
-            raise BurgerError(
-                redact(f"command failed ({res.returncode}): {shlex.join(cmd)}{detail}")
-            )
+            raise _failed(cmd, res, shown=capture or streamed)
         return res
+
+    @staticmethod
+    def stream(cmd, on_line, **kw) -> subprocess.CompletedProcess:
+        """Run cmd with stdout and stderr merged, handing on_line each line as it arrives;
+        the result's stdout is the last TAIL lines."""
+        tail: deque[str] = deque(maxlen=TAIL)
+        with subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", **kw
+        ) as proc:
+            for line in proc.stdout:
+                tail.append(line)
+                on_line(line)
+        return subprocess.CompletedProcess(cmd, proc.returncode, "".join(tail), "")
 
     def git(self, repo, *a, **kw):
         return self.run(["git", "-C", repo, *a], **kw)
@@ -92,7 +122,7 @@ class Host:
             return res.returncode == 0
         if not Path(src).exists():
             return False
-        shutil.copytree(src, dst)
+        (shutil.copytree if Path(src).is_dir() else shutil.copy2)(src, dst)
         return True
 
     def api(self, path):

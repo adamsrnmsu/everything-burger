@@ -191,18 +191,20 @@ def _step(args, s, host) -> int:
     return max(codes)
 
 
-def _verify(res: Resolved, s, host, timings=None, keep=None) -> int:
+def _verify(res: Resolved, s, host, timings=None, keep=None, show=None) -> int:
+    """Verify and print the results table and summary panel, through `show` if given."""
+    show = show or out.print
     began = time.monotonic()
     rows = verify.verify(res, s, host)
     if timings is not None:
         timings = timings | {"verify": time.monotonic() - began}
-    out.print(results_table(rows))
+    show(results_table(rows))
     bad = any(r.verdict == "FAIL" for r in rows)
     report = vcs.board_dir(s, res.board.name) / "report.md"
     left_up = None if keep is None else bad or keep  # a failing switchboard stays up to debug
     man = vcs.load_manifest(s, res.board.name)
     swapped = " and ".join(k for k in ("minimega", "phenix") if man.get(k))
-    out.print(summary_panel(res.board.name, rows, report, timings, left_up, swapped))
+    show(summary_panel(res.board.name, rows, report, timings, left_up, swapped))
     return 1 if bad else 0
 
 
@@ -213,8 +215,13 @@ def _run(args, s, host) -> int:
 
 def _run_locked(args, s, host) -> int:
     steps = ("sync", "build", "install", "up", "scorch", "verify")
-    with run_view(out, steps) as view:
-        return _run_steps(args, s, host, view)
+    held = []  # verify's table and panel: printed once the live view has stopped redrawing
+    try:
+        with run_view(out, steps) as view:
+            return _run_steps(args, s, host, view, held.append if view else None)
+    finally:
+        for renderable in held:
+            out.print(renderable)
 
 
 def _render_offline(args, s, name: str) -> None:
@@ -262,7 +269,7 @@ def _run_pipeline(args, s, host, view, mark) -> dict[str, float]:
     return timings
 
 
-def _run_steps(args, s, host, view) -> int:
+def _run_steps(args, s, host, view, show=None) -> int:
     name = args.board
     mark = view or argparse.Namespace(start=lambda n: None, finish=lambda *_: None)
     timings = _run_pipeline(args, s, host, view, mark)
@@ -272,7 +279,7 @@ def _run_steps(args, s, host, view) -> int:
     code = 1
     try:
         code = _verify(
-            _board(s, name, args.linux_only, route=args.route), s, host, timings, args.keep
+            _board(s, name, args.linux_only, route=args.route), s, host, timings, args.keep, show
         )
     finally:
         mark.finish("verify", code == 0)

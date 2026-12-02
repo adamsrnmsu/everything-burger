@@ -146,11 +146,13 @@ def burger_icon(now: float) -> Text:
 
 
 class RunView:
-    """Two panes for ./burger run: step progress on top, a log tail below."""
+    """The panes of ./burger run: step progress on top, a log tail below, and under it the
+    raw output of the commands burger runs (docker builds), once one has printed a line."""
 
     def __init__(self, steps, tail: int = 50, clock=time.monotonic):
         self.steps = {n: {"state": "pending", "began": 0.0, "secs": 0.0} for n in steps}
         self.lines: deque[str] = deque(maxlen=tail)
+        self.output: deque[str] = deque(maxlen=tail)
         self.clock = clock
 
     def start(self, name: str) -> None:
@@ -162,6 +164,9 @@ class RunView:
 
     def log(self, msg: str) -> None:
         self.lines.extend(msg.rstrip("\n").split("\n"))
+
+    def out(self, line: str) -> None:
+        self.output.append(line.rstrip("\n"))
 
     def _mark(self, state: str, now: float) -> Text:
         if state == "running":
@@ -177,15 +182,32 @@ class RunView:
             table.add_row(
                 self._mark(st["state"], now), name, mmss(secs) if st["state"] != "pending" else ""
             )
-        room = max(1, console.height - len(self.steps) - 4)  # the pane crops from the bottom
-        log = Text("\n").join(Text.from_ansi(x) for x in list(self.lines)[-room:])
+        panes = [("log", self.lines)] + ([("output", self.output)] if self.output else [])
+        # a pane crops from the bottom, so each shows only as many lines as fit its share
+        room = max(1, (console.height - len(self.steps) - 2) // len(panes) - 2)
         layout = Layout()
         steps = Layout(Panel(table, title="steps", title_align="left"), size=len(self.steps) + 2)
-        layout.split_column(steps, Layout(Panel(log, title="log", title_align="left")))
+        layout.split_column(steps, *(Layout(_pane(t, ls, room)) for t, ls in panes))
         yield layout
 
 
+def _pane(title: str, lines, room: int) -> Panel:
+    text = Text("\n").join(Text.from_ansi(x) for x in list(lines)[-room:])
+    return Panel(text, title=title, title_align="left")
+
+
 _view: RunView | None = None
+
+
+def is_live() -> bool:
+    """Whether ./burger run's live view is on screen."""
+    return _view is not None
+
+
+def output(line: str) -> None:
+    """One line of a command's raw output, into the live view's output pane."""
+    if _view:
+        _view.out(line)
 
 
 def interactive(console: Console) -> bool:

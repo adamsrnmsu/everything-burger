@@ -1,0 +1,24 @@
+name: bennu-capture
+kind: capture
+type: experiment
+about: >
+  A phēnix experiment capture of the ICS VLAN's DNP3 (:20000, the arm64
+  range's OPC poller reaching the RTUs through the router), from the end of
+  the health run to the end of the board's last run, dissected with tshark:
+  the analog values rtu-1 (10.1.1.101) serves must be on the wire, among them
+  lowerwater.height, which the provider holds at 5. Pair it with an item that
+  holds a run open (disruption), or the capture spans no poll. Needs minimega
+  3.4.0 or later and a phēnix with experiment captures.
+routes: [waterway-arm64]
+config:
+  vlans: [ICS]
+  filter: tcp port 20000
+verify:
+  - files: {glob: "*.pcapng", min: 1}
+  - protocol:
+      glob: "*.pcapng"
+      filter: ip.src == 10.1.1.101 && (dnp3.al.ana.double || dnp3.al.ana.float)
+      fields:
+        - field: [dnp3.al.ana.double, dnp3.al.ana.float]
+          equals: "5"
+      min_packets: 5
