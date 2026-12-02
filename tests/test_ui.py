@@ -1,3 +1,4 @@
+import pytest
 from rich.console import Console
 
 from burger import ui
@@ -137,19 +138,37 @@ def test_spinner_in_each_display(monkeypatch):
         def update(self, text):
             seen.append(("status", str(text)))
 
-    class FakeConsole:
-        def __init__(self, stderr=False):
-            seen.append(("console", stderr))
+    @contextmanager
+    def burger_status(console):
+        seen.append(("console", console.stderr))
+        yield Status()
 
-        @contextmanager
-        def status(self, text):
-            yield Status()
-
-    monkeypatch.setattr(ui, "Console", FakeConsole)
+    monkeypatch.setattr(ui, "burger_status", burger_status)
     monkeypatch.setattr(ui.sys.stderr, "isatty", lambda: True, raising=False)
     with ui.spinner() as say:  # a terminal: one live status line
         say("pass {}", 2)
     assert seen[-2:] == [("console", True), ("status", "pass 2")]
+
+
+def test_burger_status_leads_with_the_spinning_burger():
+    now = [0.0]
+    status = ui.BurgerStatus(clock=lambda: now[0])
+    status.update(ui.Text("waiting for VMs"))
+    first = status.__rich__()
+    now[0] = ui.spin.INTERVAL * 2.5
+    later = status.__rich__()
+    icons = [ui.spin.FRAMES[0], ui.spin.FRAMES[2]]
+    assert [x.plain for x in (first, later)] == [
+        "".join(ch for ch, _ in f) + " waiting for VMs" for f in icons
+    ]
+
+
+def test_burger_status_draws_the_burger_and_the_text_live():
+    con = Console(force_terminal=True, width=60, record=True)
+    with ui.burger_status(con) as status:
+        status.update(ui.Text("pass 1"))
+    text = con.export_text()
+    assert "pass 1" in text and any(ch in text for ch in "▀▄")
 
 
 def lines_of(renderable, width=60, height=24):
@@ -167,12 +186,62 @@ def test_step_rows_are_adjacent_and_show_their_time():
     now[0] = 70
     v.start("build")
     now[0] = 100
+    burger = ui.burger_icon(100).plain  # the running step's mark is the spinning burger
     shown = [(i, x.strip("│ ").split()) for i, x in enumerate(lines_of(v))]
-    steps = [(i, w) for i, w in shown if w[:1] in (["✓"], ["▶"], ["·"])]
-    assert [w for _, w in steps] == [["✓", "sync", "1:05"], ["▶", "build", "0:30"], ["·", "up"]]
+    steps = [(i, w) for i, w in shown if w[:1] in (["✓"], [burger], ["·"])]
+    assert [w for _, w in steps] == [["✓", "sync", "1:05"], [burger, "build", "0:30"], ["·", "up"]]
     assert [i for i, _ in steps] == [steps[0][0] + k for k in range(3)]  # no blank padding rows
 
 
 def test_summary_panel_does_not_stretch_to_the_terminal():
     p = ui.summary_panel("main", rows("ok"), "r.md")
     assert max(len(x) for x in lines_of(p, width=80)) < 80
+
+
+def test_running_mark_tumbles_with_the_clock():
+    now = [0.0]
+    v = ui.RunView(STEPS, clock=lambda: now[0])
+    v.start("sync")
+    marks = []
+    for t in (0.0, ui.spin.INTERVAL * 1.5):
+        now[0] = t
+        marks.append(v._mark("running", now[0]).plain)
+    assert marks[0] != marks[1]
+    assert v._mark("ok", 0).plain == "✓"
+
+
+def tty(width=80, height=60):
+    return Console(force_terminal=True, width=width, height=height, record=True)
+
+
+def test_banner_turns_once_then_stays(monkeypatch):
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("TERM", "xterm")
+    naps = []
+    con = tty()
+    ui.banner(con, sleep=naps.append)
+    assert len(naps) == ui.SPIN_STEPS and sum(naps) == pytest.approx(ui.SPIN_SECS)
+    text = con.export_text()
+    assert "____" in text  # the figlet BURGER stays once the turn is over
+    if ui.MASCOT is not None:
+        assert ui.MASCOT.plain.split("\n")[0] in text
+
+
+def test_banner_holds_still_off_a_live_terminal_or_when_it_does_not_fit(monkeypatch):
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("TERM", "xterm")
+    for con in (Console(force_terminal=False, record=True), tty(height=10), tty(width=20)):
+        naps = []
+        ui.banner(con, sleep=naps.append)
+        assert naps == []
+        assert "____" in con.export_text()
+
+
+def test_banner_cells_keep_each_character_style():
+    con = Console()
+    cells = ui._cells(con, ui.Text("ab", style="bold red"))
+    assert [ch for ch, _ in cells] == ["a", "b"]
+    assert all(str(style) == "bold red" for _, style in cells)
+    assert ui._assemble([("a", "red"), (" ", "")]).plain == "a"

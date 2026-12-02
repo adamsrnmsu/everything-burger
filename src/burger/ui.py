@@ -15,6 +15,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from burger import spin
 from burger.checks import Row
 
 # Optional truecolor ASCII art (scripts/make_mascot.py), shipped as package data so
@@ -31,10 +32,40 @@ _STYLE = {
 }
 
 
-def banner(console: Console) -> None:
-    console.print(pyfiglet.figlet_format("BURGER", font="standard"), style="bold red", end="")
+def _banner_lines(console: Console) -> list[Text]:
+    """The figlet BURGER over the mascot, one Text per line."""
+    figlet = pyfiglet.figlet_format("BURGER", font="standard").rstrip("\n").split("\n")
+    lines = [Text(x, style="bold red") for x in figlet]
     if MASCOT is not None:
-        console.print(MASCOT)
+        lines += MASCOT.split("\n")
+    return lines
+
+
+def _cells(console: Console, line: Text) -> list[tuple]:
+    return [(ch, line.get_style_at_offset(console, i)) for i, ch in enumerate(line.plain)]
+
+
+def _assemble(row: list[tuple]) -> Text:
+    text = Text.assemble(*row)
+    text.rstrip()  # in place
+    return text
+
+
+SPIN_STEPS, SPIN_SECS = 24, 1.2  # one turn of the banner
+
+
+def banner(console: Console, sleep=time.sleep) -> None:
+    """The banner; on a live terminal big enough to hold it, it turns once first."""
+    lines = _banner_lines(console)
+    fits = console.height > len(lines) and console.width >= max(x.cell_len for x in lines)
+    if interactive(console) and fits:
+        cells = [_cells(console, line) for line in lines]
+        with Live(console=console, transient=True, auto_refresh=False) as live:
+            for angle in spin.angles(SPIN_STEPS):
+                frame = spin.turn(cells, angle)
+                live.update(Text("\n").join(_assemble(row) for row in frame), refresh=True)
+                sleep(SPIN_SECS / SPIN_STEPS)
+    console.print(Text("\n").join(lines))
 
 
 def results_table(rows: list[Row]) -> Table:
@@ -106,8 +137,12 @@ def summary_panel(
                  border_style="red" if bad else "green", expand=False)  # fmt: skip
 
 
-_MARK = {"pending": ("·", "dim"), "running": ("▶", "yellow"), "ok": ("✓", "green"),
-         "FAIL": ("✗", "red")}  # fmt: skip
+_MARK = {"pending": ("·", "dim"), "ok": ("✓", "green"), "FAIL": ("✗", "red")}
+
+
+def burger_icon(now: float) -> Text:
+    """The spinning burger status icon: the tumble frame showing at `now`."""
+    return Text.assemble(*spin.icon(now))
 
 
 class RunView:
@@ -128,13 +163,19 @@ class RunView:
     def log(self, msg: str) -> None:
         self.lines.extend(msg.rstrip("\n").split("\n"))
 
+    def _mark(self, state: str, now: float) -> Text:
+        if state == "running":
+            return burger_icon(now)
+        icon, style = _MARK[state]
+        return Text(icon, style=style)
+
     def __rich_console__(self, console, options):
         table = Table.grid(padding=(0, 2))
+        now = self.clock()
         for name, st in self.steps.items():
-            icon, style = _MARK[st["state"]]
-            secs = self.clock() - st["began"] if st["state"] == "running" else st["secs"]
+            secs = now - st["began"] if st["state"] == "running" else st["secs"]
             table.add_row(
-                Text(icon, style=style), name, mmss(secs) if st["state"] != "pending" else ""
+                self._mark(st["state"], now), name, mmss(secs) if st["state"] != "pending" else ""
             )
         room = max(1, console.height - len(self.steps) - 4)  # the pane crops from the bottom
         log = Text("\n").join(Text.from_ansi(x) for x in list(self.lines)[-room:])
@@ -162,7 +203,7 @@ def run_view(console: Console, steps):
         return
     _view = RunView(steps)
     try:
-        with Live(_view, console=console, refresh_per_second=4):
+        with Live(_view, console=console, refresh_per_second=1 / spin.INTERVAL):
             yield _view
     finally:
         _view = None
@@ -181,6 +222,28 @@ def setup_logging(work_dir: Path | None, verbose: bool) -> None:
         logger.add(Path(work_dir) / "burger.log", level="DEBUG")
 
 
+class BurgerStatus:
+    """One live status line led by the spinning burger (rich's status, minus the dots)."""
+
+    def __init__(self, clock=time.monotonic):
+        self.text = Text()
+        self.clock = clock
+
+    def update(self, text: Text) -> None:
+        self.text = text
+
+    def __rich__(self) -> Text:
+        return Text.assemble(burger_icon(self.clock()), " ", self.text)
+
+
+@contextmanager
+def burger_status(console: Console):
+    """Yield a BurgerStatus shown live on `console` until the block ends, then cleared."""
+    status = BurgerStatus()
+    with Live(status, console=console, refresh_per_second=1 / spin.INTERVAL, transient=True):
+        yield status
+
+
 @contextmanager
 def spinner(fallback=logger.info):
     """Yield say(msg, *args) for a loop that would print a line per pass. On a
@@ -192,7 +255,7 @@ def spinner(fallback=logger.info):
     if not sys.stderr.isatty():
         yield fallback
         return
-    with Console(stderr=True).status("") as status:
+    with burger_status(Console(stderr=True)) as status:
 
         def say(msg, *args):
             logger.debug(msg, *args)
