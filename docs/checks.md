@@ -9,6 +9,7 @@ Every component's status files are judged without a `verify` entry: an error `re
 |---|---|---|
 | `files` | a glob matches at least `min` files, each at least `min_bytes` | `- files: {glob: "*.pcap", min: 1}` |
 | `pcap` | pcap/pcapng files parse and hold at least `min_packets` matching a TCP/UDP port (or protocol); with `max_fragments`, also at most that many IP fragments (counted over every packet, since a fragment has no ports) | `- pcap: {glob: "*.pcap", tcp_port: 502, min_packets: 10}` |
+| `protocol` | tshark, where phēnix runs, dissects the pcap/pcapng files: at least `min_packets` (default 1) match the display `filter` with every entry of `fields` holding on the same packet. A field names a tshark field, or a list of candidates (the first present is read); `equals` or `matches` tests its value, neither tests presence; `at: N` reads only its Nth occurrence (0-based) in a packet with several points. `WARN` when tshark is missing | `- protocol: {glob: "*.pcap", filter: modbus, fields: [{field: modbus.regval_uint16, equals: 4242}]}` |
 | `json` | a JSON file's field exists, equals or matches | `- json: {glob: "*.json", field: "status", equals: "ok"}` |
 | `csv` | a CSV has at least `min_rows` rows, or the named `columns` | `- csv: {glob: "*.csv", min_rows: 1}` |
 | `log` | a log file contains or lacks a pattern | `- log: {glob: "*.log", lacks: "ERROR"}` |

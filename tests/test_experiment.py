@@ -904,3 +904,60 @@ def test_warn_other_experiments_counts_a_vm_without_cpus_as_zero(settings, messa
     }
     experiment.warn_other_experiments(host, "ebwes-x")
     assert "other (3 VMs, 3 vCPUs)" in next(m for lvl, m in messages if lvl == "WARNING")
+
+
+GREP = "grep -A1 'outstation' /etc/ot-sim/config.xml | grep -Eq '<endpoint>10.1.1.102</endpoint>'"
+FAILED_DOC = {
+    "logs": [
+        "[2026-11-20 20:47:30.000] INFO : executing command 'true' in VM rtu-1",
+        f"[2026-11-20 20:47:34.684] INFO : executing command '{GREP}' in VM waterway-provider",
+        f"[2026-11-20 20:47:44.720] ERROR : command '{GREP}' returned a non-zero exit code of '1'",
+        "[2026-11-20 20:47:44.720] ERROR : Error executing stage 'start' for component 'h'",
+    ]
+}
+
+
+def test_describe_failure_names_component_vm_command_and_exit_code():
+    row = ("health", "h", "start", "FAIL", f"Error occurred: command '{GREP}' failed")
+    why = experiment._describe_failure(row, {("h", "start"): [FAILED_DOC], ("h", "stop"): []})
+    assert why == (
+        f"h/start: Error occurred: command '{GREP}' failed; "
+        f"VM waterway-provider: {GREP}; exit code 1"
+    )
+
+
+def test_describe_failure_without_logs_keeps_the_detail():
+    row = ("health", "h", "start", "FAIL", "no status file (component crashed or never ran)")
+    assert experiment._describe_failure(row, {}) == f"h/start: {row[4]}"
+    timed_out = ("", "", "", "FAIL", "first attempt exceeded 600 s")
+    assert experiment._describe_failure(timed_out, {}) == "first attempt exceeded 600 s"
+
+
+def test_last_vm_command_reads_a_received_file_and_folds_a_script():
+    recv = {"logs": ["[t] INFO : receiving file '/tmp/x' from VM rtu-1 to `/phenix/x` using cc"]}
+    assert experiment._last_vm_command([recv]) == ("rtu-1", "/tmp/x")
+    script = {"logs": ["[t] INFO : executing command 'python3 - <<PY\nprint(1)\nPY' in VM rtu-2"]}
+    assert experiment._last_vm_command([script]) == ("rtu-2", "python3 - <<PY print(1) PY")
+    assert experiment._last_vm_command([{"logs": None}, {}]) is None
+
+
+def test_scorch_gives_up_naming_what_failed(settings, monkeypatch, messages):
+    from burger.checks.status import evaluate
+
+    _up(settings, monkeypatch, [True])
+    monkeypatch.setattr(experiment, "evaluate", evaluate)
+    monkeypatch.setattr(
+        experiment, "compose", lambda r, m: ([], [{"name": "other", "start": ["h"]}])
+    )
+    monkeypatch.setattr(
+        experiment, "collect_status", lambda dst, since: {("h", "start"): [FAILED_DOC]}
+    )
+    monkeypatch.setattr(
+        experiment,
+        "collect",
+        lambda *a: {("h", "start"): [{**FAILED_DOC, "return": "Error occurred: x"}]},
+    )
+    scorch(res(settings), settings, FakeHost(settings=settings), None, 0, clock=FakeClock())
+    gave_up = [m for _, m in messages if "attempt 1 failed" in m]
+    assert gave_up and "h/start: Error occurred: x; VM waterway-provider:" in gave_up[0]
+    assert "exit code 1 (output:" in gave_up[0]

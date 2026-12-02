@@ -245,3 +245,39 @@ def test_banner_cells_keep_each_character_style():
     assert [ch for ch, _ in cells] == ["a", "b"]
     assert all(str(style) == "bold red" for _, style in cells)
     assert ui._assemble([("a", "red"), (" ", "")]).plain == "a"
+
+
+def test_output_pane_appears_only_once_a_command_printed():
+    v = ui.RunView(STEPS, tail=50)
+    con = Console(width=40, height=20, record=True)
+    con.print(v)
+    assert "output" not in con.export_text()
+    v.out("step 1/3 : FROM ubuntu\n")
+    con.print(v)
+    text = con.export_text()
+    assert "output" in text and "step 1/3 : FROM ubuntu" in text
+
+
+def test_panes_share_the_height_and_show_their_newest_lines():
+    v = ui.RunView(STEPS, tail=50)
+    v.log("\n".join(f"log{i}" for i in range(30)))
+    for i in range(30):
+        v.out(f"out{i}")
+    con = Console(width=40, height=25, record=True)
+    con.print(v)
+    text = con.export_text()
+    assert "log29" in text and "out29" in text
+    assert "log21" not in text and "out21" not in text  # 8 lines each fit
+    assert "log22" in text and "out22" in text
+    assert len(text.splitlines()) <= 25
+
+
+def test_output_goes_to_the_live_view_only(monkeypatch):
+    monkeypatch.setattr(ui, "_view", None)
+    assert not ui.is_live()
+    ui.output("dropped")  # no view: nothing to write to, nothing raised
+    v = ui.RunView(STEPS)
+    monkeypatch.setattr(ui, "_view", v)
+    assert ui.is_live()
+    ui.output("kept\n")
+    assert list(v.output) == ["kept"]

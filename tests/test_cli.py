@@ -1,3 +1,4 @@
+import contextlib
 import dataclasses
 import json
 import os
@@ -32,7 +33,10 @@ def test_version(capsys):
     assert capsys.readouterr().out.startswith("burger ")
 
 
-def test_list_shows_boards_and_items(capsys):
+def test_list_shows_boards_and_items(capsys, monkeypatch):
+    from rich.console import Console
+
+    monkeypatch.setattr(cli, "out", Console(width=200))  # no cell wraps a word
     assert main(["list"]) == 0
     text = capsys.readouterr().out
     assert "integrate" in text
@@ -1288,3 +1292,42 @@ def test_render_offline_renders_the_synced_topology_tree(settings, topologies, m
     (rd / res.route.topology_dir).symlink_to(topologies / res.route.topology_dir)
     monkeypatch.setattr(cli.vcs, "load_manifest", lambda s, n: cli._synthetic_manifest(res.board))
     cli._render_offline(SimpleNamespace(linux_only=False, route=None), settings, "pybennu")
+
+
+@pytest.mark.parametrize("live", [True, False])
+def test_run_prints_verify_after_the_live_view_stops(monkeypatch, live):
+    """Under the live view, verify's table and panel wait until it stopped redrawing."""
+    events = []
+
+    @contextlib.contextmanager
+    def fake_view(console, steps):
+        yield "view" if live else None
+        events.append("view stopped")
+
+    def steps(args, s, host, view, show):
+        (show or (lambda r: events.append(("direct", r))))("table")
+        events.append("steps done")
+        return 0
+
+    monkeypatch.setattr(cli, "run_view", fake_view)
+    monkeypatch.setattr(cli, "_run_steps", steps)
+    monkeypatch.setattr(cli, "out", SimpleNamespace(print=lambda r: events.append(("out", r))))
+    assert cli._run_locked(SimpleNamespace(), None, None) == 0
+    if live:
+        assert events == ["steps done", "view stopped", ("out", "table")]
+    else:
+        assert events == [("direct", "table"), "steps done", "view stopped"]
+
+
+def test_verify_shows_its_table_and_panel_through_show(monkeypatch, settings):
+    from burger.checks import Row
+
+    monkeypatch.setattr(cli.verify, "verify", lambda *_a: [Row("-", "c", "ok", "", [])])
+    monkeypatch.setattr(cli.vcs, "load_manifest", lambda *_a: {})
+    monkeypatch.setattr(cli, "summary_panel", lambda *a: "panel")
+    monkeypatch.setattr(cli, "results_table", lambda rows: "table")
+    monkeypatch.setattr(cli, "out", SimpleNamespace(print=lambda r: pytest.fail(f"printed {r}")))
+    shown = []
+    res = SimpleNamespace(board=SimpleNamespace(name="baseline"))
+    assert cli._verify(res, settings, None, None, None, shown.append) == 0
+    assert shown == ["table", "panel"]

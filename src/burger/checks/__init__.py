@@ -1,6 +1,6 @@
 from collections.abc import Callable
 
-from burger.checks import files, hook, pcap
+from burger.checks import files, hook, pcap, protocol
 from burger.checks.base import CheckContext, Row
 from burger.config import BurgerError
 from burger.items import Item
@@ -11,6 +11,7 @@ CHECKS: dict[str, Callable[[dict, CheckContext], Row]] = {
     "csv": files.csv_check,
     "log": files.log,
     "pcap": pcap.pcap,
+    "protocol": protocol.protocol,
     "python": hook.python,
 }
 HANDLED_BY_VERIFY = ("vm",)

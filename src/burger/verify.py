@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-from burger import fdlogs, minimega, phenix, probes
+from burger import capture, fdlogs, minimega, phenix, probes
 from burger.checks import CheckContext, Row, run_checks
 from burger.checks.status import evaluate
 from burger.compose import compose, health_checks, item_locations
@@ -176,15 +176,22 @@ def _health_rows(res: Resolved, man: dict, status: dict, errors: dict) -> list[R
     return rows
 
 
-def _item_rows(res: Resolved, man: dict, rd: Path, runs) -> list[Row]:
+def _item_rows(res: Resolved, man: dict, rd: Path, runs, host) -> list[Row]:
     rows = []
     where = item_locations(runs)
     for item in res.items:
         dirs = []
-        if item.name in where:
+        if item.kind == "capture":
+            d = capture.out_dir(rd, item)
+            if (d / capture.ERROR).is_file():
+                why = (d / capture.ERROR).read_text().strip()
+                rows.append(Row(item.name, "experiment capture", "FAIL", why, [str(d)]))
+                continue
+            dirs = [d] if d.is_dir() else []
+        elif item.name in where:
             n, comp = where[item.name]
             dirs = sorted((rd / "results" / f"run-{n}" / comp).glob("loop-*"))
-        rows += run_checks(item, CheckContext(item, dirs, res.route, man, rd, res.linux_only))
+        rows += run_checks(item, CheckContext(item, dirs, res.route, man, rd, res.linux_only, host))
     return rows
 
 
@@ -198,7 +205,7 @@ def verify(res: Resolved, settings, host) -> list[Row]:
     status_rows, status, errors = _status_rows(res, settings, host, rd, components, runs)
     rows += status_rows
     rows += _health_rows(res, man, status, errors)
-    rows += _item_rows(res, man, rd, runs)
+    rows += _item_rows(res, man, rd, runs, host)
     fd, cfg = fdlogs_rows(res, settings, host, rows)
     man = {**man, "fdlogs": fd}
     (rd / "manifest.json").write_text(json.dumps(man, indent=2) + "\n")

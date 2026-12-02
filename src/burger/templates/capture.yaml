@@ -1,0 +1,17 @@
+# An experiment capture: burger starts one phēnix experiment capture (minimega 3.4.0 or
+# later) once the health run is done, stops it after the board's last run, and copies its
+# file into work/<switchboard>/results/capture/<name>/ for the checks. Edit every field.
+# Check it offline with: burger check <switchboard>
+name: __NAME__
+kind: capture
+type: experiment
+about: >
+  Instructions for the next person: what traffic this captures and what the
+  checks prove about it.
+routes: []              # route names (routes/*.yaml); empty = validate-only (never run)
+config:
+  vlans: []             # VLAN aliases; empty = every VLAN of the experiment
+  filter: ""            # BPF filter, applied on each host
+verify:
+  - files: {glob: "*.pcapng", min: 1}
+  # - protocol: {glob: "*.pcapng", filter: modbus, fields: [{field: modbus.regval_uint16}]}

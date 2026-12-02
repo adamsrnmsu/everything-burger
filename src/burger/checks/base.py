@@ -13,6 +13,7 @@ class CheckContext:
     manifest: dict
     work: Path
     linux_only: bool = False
+    host: object = None  # burger.shell.Host: where checks that run tools run them
 
 
 @dataclass
