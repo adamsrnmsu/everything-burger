@@ -8,8 +8,10 @@ about: >
   holding its own private key and the other's public key; rtu-2 also gets the
   wireguard-enable.sh startup script. The keys are a throwaway pair made for this item,
   so each side's PublicKey must equal the other's keypair half. wireguard-tools is not in
-  the arm64 rig images (no wg, no wg-quick in the recipes), so no tunnel is brought up
-  and no ping crosses it; only the injected files are checked.
+  the arm64 rig images (no wg, no wg-quick in the recipes), so there rtu-2 gets no boot
+  (the route's wireguard_boot is false: wireguard-enable.sh would fail phenix.service and
+  kill the field device), no tunnel is brought up and no ping crosses it; only the injected
+  files are checked.
 routes: [waterway, waterway-arm64]
 hosts:
   - hostname: "{route.rtus[0]}"
@@ -22,7 +24,7 @@ hosts:
         - {public_key: "/Lq/kIGFSwx/OqJ20m04hpsLUsfejSlJEgM8C/pmSl4=", allowed_ips: 10.99.0.2/32}
   - hostname: "{route.rtus[1]}"
     metadata:
-      boot: true
+      boot: "{route.wireguard_boot}"
       interface:
         private_key: "pVNuiBZYypoOLri53Z4bB2jPlICxODvPOgqeRxRJiIs="
         address: 10.99.0.2/24
@@ -49,10 +51,10 @@ verify:
   - vm:
       host: "{route.rtus[1]}"
       run: "grep -q 'PublicKey = 6lIuPX8aUsTU4E2hMVP1wP5zqdzZk3sw3kmh4NkuXUk=' /etc/wireguard/wg0.conf && grep -q 'AllowedIPs = 10.99.0.1/32' /etc/wireguard/wg0.conf && grep -q 'Endpoint = 10.1.1.101:51820' /etc/wireguard/wg0.conf && grep -q 'PersistentKeepalive = 25' /etc/wireguard/wg0.conf"
-  # boot: true on rtu-2 only
+  # boot on rtu-2 only, and only where the image has wireguard-tools (route wireguard_boot)
   - vm:
       host: "{route.rtus[1]}"
-      run: "grep -q 'enable --now wg-quick@wg0' /etc/phenix/startup/wireguard-enable.sh"
+      run: 'if [ "{route.wireguard_boot}" = True ]; then grep -q "enable --now wg-quick@wg0" /etc/phenix/startup/wireguard-enable.sh; else test ! -e /etc/phenix/startup/wireguard-enable.sh; fi'
   - vm:
       host: "{route.rtus[0]}"
       run: "test ! -e /etc/phenix/startup/wireguard-enable.sh"

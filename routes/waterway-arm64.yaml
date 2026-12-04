@@ -6,8 +6,14 @@ base:
 rtus: [rtu-1, rtu-2]
 provider: waterway-provider
 ics_port: 502
+# the port the OPC gateway polls the RTUs on: DNP3 (opc_gateway.json); the RTUs still listen on 502,
+# but nothing connects there
+poll_port: 20000
 # arm64 images keep kernel NIC names (eth0 = first NIC), not the topology name IF0
 ics_iface: eth0
+# no wireguard-tools in the arm64 images: wireguard-enable.sh would fail, and phenix.service with it,
+# which kills the field device the startup scripts launched
+wireguard_boot: false
 bennu_nodes: [rtu-1, rtu-2, waterway-provider]
 images:
   - bennu-arm64.qc2
