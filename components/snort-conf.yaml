@@ -6,7 +6,7 @@ about: >
   The snort component collects /var/log/snort/alert, snort.log and snort.stats
   and fails if one is missing, but jammy's stock config writes none of them, so
   this config does: a full alert file, an unstamped unified2 log, perfmonitor
-  stats, and one rule that alerts on Modbus to the ICS port. Checksum checks are
+  stats, and one rule that alerts on traffic to the route's poll port (Modbus 502 on waterway, DNP3 20000 on arm64). Checksum checks are
   off because virtio offloads them. Also stops the snort service the package
   starts, so only the component's snort runs.
 routes: [waterway, waterway-arm64]
@@ -25,5 +25,5 @@ config:
             preprocessor perfmonitor: time 5 file /var/log/snort/snort.stats pktcnt 1
             output alert_full: alert
             output log_unified2: filename snort.log, limit 128, nostamp
-            alert tcp any any -> any {route.ics_port} (msg:"burger modbus"; sid:1000001; rev:1;)
+            alert tcp any any -> any {route.poll_port} (msg:"burger ics poll"; sid:1000001; rev:1;)
             CONF

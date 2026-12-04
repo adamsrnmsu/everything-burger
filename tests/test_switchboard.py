@@ -383,3 +383,22 @@ def test_board_fields_are_loaded(settings, tmp_path):
         {"pcap": {"about": "z"}},
     )
     assert load_switchboard("t", write_board(settings, tmp_path, "")).fdlogs is None
+
+
+@pytest.mark.parametrize(
+    ("route", "provider"),
+    [("waterway", "simulink-provider"), ("waterway-arm64", "waterway-provider")],
+)
+def test_main_resolves_on_both_routes_with_the_routes_vm_names(settings, route, provider):
+    r = resolve(load_switchboard("main", settings), settings, linux_only=True, route_name=route)
+    items = {i.name: i for i in r.items}
+    assert {"pipe", "qos", "erspan", "iperf"} <= items.keys()
+    assert items["mm"].config["vms"][0]["hostname"] == provider
+    assert items["vmstats"].config["vms"] == ["rtu-1", "rtu-2", provider]
+
+
+@pytest.mark.parametrize(("route", "boot"), [("waterway", True), ("waterway-arm64", False)])
+def test_wireguard_boots_rtu2_only_where_the_image_has_wireguard_tools(settings, route, boot):
+    r = resolve(load_switchboard("main", settings), settings, linux_only=True, route_name=route)
+    wg = next(i for i in r.items if i.name == "wireguard")
+    assert wg.hosts[1]["metadata"]["boot"] is boot

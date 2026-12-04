@@ -4,7 +4,7 @@ type: erspan
 about: >
   Host-side OVS change on bridge phenix with placeholder TEST-NET addresses.
   Advisory: a failure here does not fail the switchboard.
-routes: [waterway, soap, site]
+routes: [waterway, soap, site, waterway-arm64]
 stages: [configure, cleanup]
 advisory: true
 config: {local_bridge: phenix, local_ip: 192.0.2.1, remote_ip: 192.0.2.2}
