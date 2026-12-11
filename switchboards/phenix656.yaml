@@ -1,0 +1,19 @@
+# sceptre-phenix PR 656 on the arm64 rig. Before #656, the server tagged a stage node with the
+# next stage when its own stage had no components, and `phenix experiment scorch` then failed
+# the run with 'ended with done status ""' although every stage passed.
+# The run below has no configure and no cleanup components, so it has the two empty stages the
+# PR names: `start` with no configure, `done` with no cleanup. verify's
+# "run N phenix experiment scorch" row reads the CLI's verdict.
+# Run `phenix656 --phenix branch:main@upstream` too: on phenix main that row must FAIL.
+about: phenix PR 656 (SCORCH CLI run status) on the arm64 range
+route: waterway-arm64
+apps: {prs: []}
+phenix: {pr: 656}
+items:
+  health/field-device: on
+  hoststats: on
+  cc-empty-output: on
+runs:
+  - name: phenix656
+    start: [hoststats, cc-empty-output]
+    stop: [hoststats]

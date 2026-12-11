@@ -961,3 +961,17 @@ def test_scorch_gives_up_naming_what_failed(settings, monkeypatch, messages):
     gave_up = [m for _, m in messages if "attempt 1 failed" in m]
     assert gave_up and "h/start: Error occurred: x; VM waterway-provider:" in gave_up[0]
     assert "exit code 1 (output:" in gave_up[0]
+
+
+def test_scorch_drops_a_runs_attempt_logs_from_an_older_scorch(settings, monkeypatch):
+    # verify reads a run's last attempt log: one left by an older scorch must not outlast it
+    _up(settings, monkeypatch, [False])
+    results = settings.work / "baseline" / "results"
+    results.mkdir(parents=True, exist_ok=True)
+    (results / "run-0-attempt-2.log").write_text("old")
+    (results / "run-10-attempt-1.log").write_text("another run")
+    scorch(res(settings), settings, FakeHost(settings=settings), 0, 0, clock=FakeClock())
+    assert sorted(p.name for p in results.glob("run-*.log")) == [
+        "run-0-attempt-1.log",
+        "run-10-attempt-1.log",
+    ]

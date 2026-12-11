@@ -580,6 +580,9 @@ def _scorch_run(res, settings, host, runs, i, judge, settle, clock, first_cap) -
     deadline = None  # set when the first attempt ends: VM boot time is not billed to --settle
     if health:
         _health_intro(host, settings, exp, i, settle, first_cap, clock)
+    # verify reads the run's last attempt log: drop the ones an older scorch left
+    for old in (board_dir(settings, res.board.name) / "results").glob(f"run-{i}-attempt-*.log"):
+        old.unlink()
     busy = attempt = 0
     with spinner() as say:
         while True:
