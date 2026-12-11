@@ -511,3 +511,59 @@ def test_report_ends_with_pass_when_nothing_fails_and_counts_failures_otherwise(
     assert v.render_report(res, man, {"linux_only": False}, two).endswith(
         "\n**FAIL**: 2 failing check(s)\n"
     )
+
+
+# `phenix experiment scorch` ends a run with "... ended with <stage> status <%q>" when it
+# fails it; sceptre-phenix#656: a stage node with a stage tag made the CLI read status "".
+def _attempts(tmp_path, n, *texts):
+    (tmp_path / "results").mkdir(exist_ok=True)
+    for a, text in enumerate(texts, 1):
+        (tmp_path / "results" / f"run-{n}-attempt-{a}.log").write_text(text)
+
+
+_OK = ("r", "c", "start", "ok", "")
+_EMPTY = 'Error: Scorch run 1 of experiment e ended with done status ""\n'
+_FAILURE = 'Error: Scorch run 1 of experiment e ended with start status "failure"\n'
+
+
+def test_cli_row_none_without_an_attempt_log(tmp_path):
+    assert v._cli_row(tmp_path, 1, [_OK]) is None
+
+
+def test_cli_row_ok_when_the_cli_ends_the_run_cleanly(tmp_path):
+    _attempts(tmp_path, 1, "Scorch run 1 of experiment e completed\n")
+    assert v._cli_row(tmp_path, 1, [_OK]).verdict == "ok"
+
+
+def test_cli_row_fails_an_unreadable_stage_status(tmp_path):
+    _attempts(tmp_path, 1, _EMPTY)
+    row = v._cli_row(tmp_path, 1, [("r", "c", "start", "FAIL", "boom")])
+    assert (row.check, row.verdict) == ("run 1 phenix experiment scorch", "FAIL")
+    assert row.reason == 'CLI: done status ""'
+
+
+def test_cli_row_fails_a_cli_failure_the_stages_do_not_show(tmp_path):
+    _attempts(tmp_path, 1, _FAILURE)
+    assert v._cli_row(tmp_path, 1, [_OK]).verdict == "FAIL"
+
+
+def test_cli_row_ok_when_a_stage_failure_explains_the_cli(tmp_path):
+    _attempts(tmp_path, 1, _FAILURE)
+    assert v._cli_row(tmp_path, 1, [("r", "c", "start", "FAIL", "boom")]).verdict == "ok"
+    expected = ("r", "c", "start", "ok", "failed as expected: /boom/")
+    assert v._cli_row(tmp_path, 1, [expected]).verdict == "ok"
+
+
+def test_cli_row_reads_the_last_attempt(tmp_path):
+    texts = [_EMPTY] * 9 + ["Scorch run 1 of experiment e completed\n"]
+    _attempts(tmp_path, 1, *texts)  # attempt-10 sorts after attempt-9, not after attempt-1
+    row = v._cli_row(tmp_path, 1, [_OK])
+    assert row.verdict == "ok"
+    assert row.paths == [str(tmp_path / "results" / "run-1-attempt-10.log")]
+
+
+def test_verify_adds_the_cli_row_per_run(settings, monkeypatch):
+    res, host = setup(settings, monkeypatch)
+    _attempts(board_dir(settings, "bennu"), 0, _EMPTY)
+    rows = [r for r in v.verify(res, settings, host) if "experiment scorch" in r.check]
+    assert [(r.check, r.verdict) for r in rows] == [("run 0 phenix experiment scorch", "FAIL")]

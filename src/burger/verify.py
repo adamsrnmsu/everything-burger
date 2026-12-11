@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -149,6 +150,32 @@ def _status_row(rd: Path, n: int, stage_row: tuple, advisory: bool) -> Row:
     return Row(comp, f"status {stage}", shown, detail, [str(where)] if where.exists() else [])
 
 
+# sceptre-phenix cmd/experiment_client.go: "... ended with %s status %q" when the CLI fails a run
+_CLI_END = re.compile(r'ended with (\w+) status "((?:[^"\\]|\\.)*)"')
+
+
+def _attempt_no(log: Path) -> int:
+    return int(log.stem.rsplit("-", 1)[1])
+
+
+def _cli_row(rd: Path, n: int, stage_rows: list) -> Row | None:
+    """What `phenix experiment scorch` said of run n, from its last attempt log. A FAIL when
+    it could not read a stage's status (sceptre-phenix#656), or failed a run whose stages all
+    passed with no expected error. None when the run left no attempt log."""
+    logs = sorted((rd / "results").glob(f"run-{n}-attempt-*.log"), key=_attempt_no)
+    if not logs:
+        return None
+    check, paths = f"run {n} phenix experiment scorch", [str(logs[-1])]
+    m = _CLI_END.search(logs[-1].read_text(errors="replace"))
+    if not m:
+        return Row("-", check, "ok", "", paths)
+    explained = m[2] and any(
+        r[3] == "FAIL" or r[4].startswith("failed as expected") for r in stage_rows
+    )
+    verdict = "ok" if explained else "FAIL"
+    return Row("-", check, verdict, f'CLI: {m[1]} status "{m[2]}"', paths)
+
+
 def _status_rows(res: Resolved, settings, host, rd: Path, components, runs):
     """(rows, status, errors): a row per stage of every run, each (component, stage)'s
     verdict, and each component's start error."""
@@ -159,9 +186,12 @@ def _status_rows(res: Resolved, settings, host, rd: Path, components, runs):
     for n, run in enumerate(runs):
         results = collect(res, settings, host, n)
         extras = str(run.get("name", "")).startswith("extras")
-        for stage_row in evaluate(run, results, background, expect):
+        stage_rows = evaluate(run, results, background, expect)
+        for stage_row in stage_rows:
             status[stage_row[1:3]] = stage_row[3]
             rows.append(_status_row(rd, n, stage_row, extras or stage_row[1] in advisory_items))
+        if cli := _cli_row(rd, n, stage_rows):
+            rows.append(cli)
         errors.update({c["name"]: e for c in components if (e := _error(results, c["name"]))})
     return rows, status, errors
 
