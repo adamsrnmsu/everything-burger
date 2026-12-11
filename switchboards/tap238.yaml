@@ -1,0 +1,131 @@
+# main's items on the arm64 rig, plus apps #238 (merged): mgmt_tap names its tap after the
+# VLAN alias, not the experiment.
+#
+# Items are integrate's, minus the ones that still need an open PR. When an open
+# PR merges, move its items and overrides here from integrate. Each override below
+# already works on main:
+#   - pcap: per-VM filters and convert_to_json (#167);
+#   - tcpdump: harden's monitor VM, Modbus + GRE, convert_to_json and its .jsonl
+#     check (#168; the old convertToJSON key goes through tcpdump-alias, offline);
+#   - mm: bridge + per-VM captures with conversion (#172);
+#   - vmstats: an explicit VM list (#175); qos: a delay on rtu-2 (#176).
+about: "main + apps #238: mgmt_tap names its tap from the vlan, not the experiment"
+route: waterway-arm64
+apps: {prs: [238]}
+services: [kafka]
+# the mirror app's post-start used to fail and exit 0 (#224): its status, GRE port, monitor
+# address and an unshared subnet are checked from the host
+probes: [mirror-subnet]
+items:
+  disruption: on
+  disruption-dos: on
+  pcap: on
+  tcpdump: on
+  mm: on
+  pipe-bad-name: on
+  hoststats: on
+  vmstats: on
+  vmstats-bad-name: on
+  qos-bad-rate: on
+  kafka: on
+  pcap-alias: on
+  tcpdump-alias: on
+  snort-conf: on
+  snort: on
+  cc-empty-output: on
+  cc-output-parsing: on
+  # ettercap ARP MITM, isolated in its own run (see `runs` below) so the
+  # poisoning never overlaps the Modbus-dependent checks above. requires.attacker
+  # injects the kali node onto the ICS segment.
+  ettercap: on
+  mitm-capture: on
+  # benign + simulated-malicious traffic on its own TRAFFIC VLAN (10.1.9.0/24),
+  # isolated from the ICS/SCADA segments the Modbus items watch (own run below)
+  trafficgen: on
+  apps/mirror: on
+  apps/mgmt_tap: on
+  # otsim before helics: helics counts the helics/federate annotations otsim adds
+  apps/otsim: on
+  health/otsim-fep-client: on
+  apps/helics: on
+  health/helics-otsim: on
+  apps/helics-no-broker: on
+  apps/wireguard: on
+  apps/protonuke: on
+  apps/protonuke-newline: on
+  apps/scale-unknown-plugin: on
+  apps/scale-wind-no-external-network: on
+  apps/scale-wind-bad-density: on
+  apps/scale-builtin-expands: on
+  apps/scale-wind-expands: on
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on
+overrides:
+  pcap:
+    config:
+      vms:
+        # not port 5201: iperf runs rtu-2 to rtu-1 and would fill both captures
+        - {hostname: rtu-1, interface: 0, filter: "not tcp port 502 and not port 5201"}
+        - {hostname: rtu-2, interface: 0, filter: "not port 5201"}
+      convert_to_json: true
+    verify:
+      - log: {glob: "*.json", lacks: "\\] ERROR :"}
+      - files: {glob: "rtu-*.pcap", min: 2}
+      - files: {glob: "*.jsonl", min: 1}
+      # rtu-1's own filter applied, and did not carry over to rtu-2
+      - python: {function: rtu1_has_no_modbus, windows: true}
+      - pcap: {glob: "rtu-2-*.pcap", tcp_port: 502, min_packets: 10, windows: true}
+  tcpdump:
+    config:
+      # iperf's mirrored traffic arrives in GRE too, and its inner port is out of
+      # BPF's reach; its full-size segments are not: Modbus-in-GRE is small.
+      # No parens: and/or are left-associative, so this is (gre and small) or modbus.
+      # ponytail: size cut, decap or an inner-offset filter if a big GRE packet matters
+      vms: [{hostname: monitor, iface: any, filter: "ip proto 47 and less 600 or tcp port 502"}]
+      convert_to_json: true
+    # the mirror delivers GRE: count it as well as plain Modbus, like the filter
+    verify:
+      # a failed kill or conversion is logged as an error and the stage carries on
+      - log: {glob: "*.json", lacks: "\\] ERROR :"}
+      - files: {glob: "*.pcap", min: 1}
+      - files: {glob: "*.jsonl", min: 1}
+      - pcap: {glob: "*.pcap", tcp_port: 502, ip_proto: 47, min_packets: 10, windows: true}
+  mm:
+    config:
+      start:
+        - type: start_capture
+          capture: {bridge: phenix, filename: burger-bridge.pcap, filter: "tcp port 502"}
+      stop: [{type: stop_capture, capture: {bridge: phenix, convert: true}}]
+      vms:
+        - hostname: simulink-provider
+          start:
+            - type: start_capture
+              capture: {interface: 0, filename: burger-provider.pcap, filter: "not tcp port 502"}
+          stop: [{type: stop_capture, capture: {interface: 0, convert: true}}]
+    verify:
+      - log: {glob: "*.json", lacks: "\\] ERROR :"}
+      - files: {glob: "burger-*.pcap", min: 2}
+      - files: {glob: "*.jsonl", min: 2}
+      - pcap: {glob: "burger-bridge.pcap", tcp_port: 502, min_packets: 10, windows: true}
+  vmstats: {config: {vms: [rtu-1, rtu-2, simulink-provider]}}
+runs:
+  # main's normal pipeline, unchanged from the implicit run burger built before
+  # (erspan is advisory and still runs in its own extras run).
+  - name: main
+    configure: [disruption, snort-conf, snort, kafka]
+    start: [pcap, tcpdump, mm, hoststats, vmstats, snort, cc-empty-output, cc-output-parsing, disruption]
+    stop: [pcap, tcpdump, mm, hoststats, vmstats, snort]
+    cleanup: [disruption, snort, kafka]
+  # ettercap MITM, isolated after the main run so the poisoning never overlaps
+  # the Modbus checks above; ettercap heals the ARP tables on stop.
+  - name: mitm
+    start: [mitm-capture, ettercap]
+    stop: [ettercap, mitm-capture]
+  # trafficgen, its own run; traffic stays on the TRAFFIC VLAN so it is
+  # independent of the Modbus items, but a separate run keeps timing clean.
+  - name: trafficgen
+    configure: [trafficgen]
+    start: [trafficgen]
+    stop: [trafficgen]
+    cleanup: [trafficgen]

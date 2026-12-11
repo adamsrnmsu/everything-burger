@@ -1,0 +1,8 @@
+# arm64 control board on the apps branch feat-sceptre-linux-fuxa (on the fork).
+about: arm64 waterway on feat-sceptre-linux-fuxa
+route: waterway-arm64
+apps: {branch: feat-sceptre-linux-fuxa}
+items:
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on
