@@ -975,3 +975,68 @@ def test_scorch_drops_a_runs_attempt_logs_from_an_older_scorch(settings, monkeyp
         "run-0-attempt-1.log",
         "run-10-attempt-1.log",
     ]
+
+
+_CLI_FAIL = 'Error: Scorch run 0 of experiment e ended with start status "failure"\n'
+
+
+def _cli_host(settings, clock, out):
+    class Cli(FakeHost):
+        def run(self, cmd, **kw):
+            if "scorch" in cmd and "experiment" in cmd:
+                clock.now += 100
+                return subprocess.CompletedProcess(cmd, 1, out, "")
+            return super().run(cmd, **kw)
+
+    return Cli(settings=settings)
+
+
+def test_cli_failure_with_passing_stages_is_a_failed_attempt(settings, monkeypatch, messages):
+    _up(settings, monkeypatch, [False] * 9)  # every stage passes
+    clock = FakeClock()
+    scorch(res(settings), settings, _cli_host(settings, clock, _CLI_FAIL), None, 400, clock=clock)
+    assert not any(lvl == "SUCCESS" and "passed" in m for lvl, m in messages)
+    assert any('not healthy yet: CLI: start status "failure"' in m for _, m in messages)
+    assert any(lvl == "WARNING" and "CLI: start status" in m for lvl, m in messages)
+
+
+def test_cli_failure_with_a_failing_stage_is_not_double_counted(settings, monkeypatch, messages):
+    _up(settings, monkeypatch, [True] * 9)
+    clock = FakeClock()
+    scorch(res(settings), settings, _cli_host(settings, clock, _CLI_FAIL), None, 0, clock=clock)
+    assert any("no sceptre yet" in m for _, m in messages)
+    assert not any("CLI:" in m for _, m in messages)
+
+
+def test_expected_failure_explains_the_cli_failure(settings, monkeypatch, messages):
+    _up(settings, monkeypatch, [False])
+    monkeypatch.setattr(
+        experiment, "evaluate", lambda *a: [("c", "s", "x", "ok", "failed as expected: /boom/")]
+    )
+    clock = FakeClock()
+    scorch(res(settings), settings, _cli_host(settings, clock, _CLI_FAIL), None, 0, clock=clock)
+    assert any(lvl == "SUCCESS" and "passed on attempt 1" in m for lvl, m in messages)
+
+
+def test_empty_cli_status_is_failed_even_when_a_failure_is_expected(
+    settings, monkeypatch, messages
+):
+    _up(settings, monkeypatch, [False])
+    monkeypatch.setattr(
+        experiment, "evaluate", lambda *a: [("c", "s", "x", "ok", "failed as expected: /boom/")]
+    )
+    clock = FakeClock()
+    out = 'Error: Scorch run 0 of experiment e ended with done status ""\n'
+    scorch(res(settings), settings, _cli_host(settings, clock, out), None, 0, clock=clock)
+    assert not any(lvl == "SUCCESS" and "passed" in m for lvl, m in messages)
+
+
+def test_cli_end_explained_by_a_failing_or_an_expected_stage():
+    out = _CLI_FAIL
+    fail = ("r", "c", "s", "FAIL", "boom")
+    expected = ("r", "c", "s", "ok", "failed as expected: /x/")
+    assert experiment.cli_end(out, [fail]) == ('CLI: start status "failure"', True)
+    assert experiment.cli_end(out, [expected])[1] is True
+    assert experiment.cli_end(out, [("r", "c", "s", "ok", "fine")])[1] is False
+    assert experiment.cli_end(out, [])[1] is False
+    assert experiment.cli_end("completed\n", [fail]) is None
