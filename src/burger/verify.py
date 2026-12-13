@@ -1,5 +1,4 @@
 import json
-import re
 from pathlib import Path
 
 import yaml
@@ -8,7 +7,7 @@ from burger import capture, fdlogs, minimega, phenix, probes
 from burger.checks import CheckContext, Row, run_checks
 from burger.checks.status import evaluate
 from burger.compose import compose, health_checks, item_locations
-from burger.experiment import collect, not_running
+from burger.experiment import cli_end, collect, not_running
 from burger.invalid import app_rows, expected, judge
 from burger.switchboard import Resolved, pinned_label
 from burger.vcs import bennu_label, board_dir, load_manifest
@@ -150,10 +149,6 @@ def _status_row(rd: Path, n: int, stage_row: tuple, advisory: bool) -> Row:
     return Row(comp, f"status {stage}", shown, detail, [str(where)] if where.exists() else [])
 
 
-# sceptre-phenix cmd/experiment_client.go: "... ended with %s status %q" when the CLI fails a run
-_CLI_END = re.compile(r'ended with (\w+) status "((?:[^"\\]|\\.)*)"')
-
-
 def _attempt_no(log: Path) -> int:
     return int(log.stem.rsplit("-", 1)[1])
 
@@ -166,14 +161,10 @@ def _cli_row(rd: Path, n: int, stage_rows: list) -> Row | None:
     if not logs:
         return None
     check, paths = f"run {n} phenix experiment scorch", [str(logs[-1])]
-    m = _CLI_END.search(logs[-1].read_text(errors="replace"))
-    if not m:
+    end = cli_end(logs[-1].read_text(errors="replace"), stage_rows)
+    if not end:
         return Row("-", check, "ok", "", paths)
-    explained = m[2] and any(
-        r[3] == "FAIL" or r[4].startswith("failed as expected") for r in stage_rows
-    )
-    verdict = "ok" if explained else "FAIL"
-    return Row("-", check, verdict, f'CLI: {m[1]} status "{m[2]}"', paths)
+    return Row("-", check, "ok" if end[1] else "FAIL", end[0], paths)
 
 
 def _status_rows(res: Resolved, settings, host, rd: Path, components, runs):

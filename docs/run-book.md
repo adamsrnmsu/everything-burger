@@ -25,6 +25,13 @@ boot time is not billed to it. The cap is hard: a retry starts only if an
 attempt as long as the last one would end in time. Other runs get one attempt,
 so no `--settle` value rescues a hung component.
 
+An attempt passes only when the stage status files pass and the phēnix CLI does
+not report a failed run. If the CLI says a run ended with a failure status and
+no stage failure explains it, burger counts the attempt as failed and logs the
+CLI verdict, for example `CLI: start status "failure"`. The retry rules are the
+same as for any failed attempt. A stage that failed as expected explains a
+non-empty CLI failure. An empty CLI status is always a failure.
+
 The settle clock starts only after the first attempt, so the first health
 attempt has its own cap, `--first-cap` (default 600 s). When it expires burger
 kills the SCORCH run (`pkill -f 'experiment scorch'` and any leftover

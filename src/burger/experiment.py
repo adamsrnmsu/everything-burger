@@ -504,13 +504,39 @@ def _scorch_attempt(host, exp: str, i: int, first_cap: int, capped: bool):
         return _text(e.stdout) + _text(e.stderr), "", True
 
 
-def _scorch_failed(res, settings, host, run: dict, i: int, since: str, judge, timed_out, cap):
-    """The FAIL rows of an attempt's results (one synthetic row for a timed-out first attempt)."""
+# sceptre-phenix cmd/experiment_client.go: "... ended with %s status %q" when the CLI fails a run
+_CLI_END = re.compile(r'ended with (\w+) status "((?:[^"\\]|\\.)*)"')
+
+
+def _explains_cli(row) -> bool:
+    return row[3] == "FAIL" or row[4].startswith("failed as expected")
+
+
+def cli_end(output: str, stage_rows: list) -> tuple[str, bool] | None:
+    """What the phenix CLI said of a run it failed, and whether the stage rows explain it:
+    (detail, explained). None when the output has no failure end line. An empty status
+    (sceptre-phenix#656) is never explained."""
+    m = _CLI_END.search(output)
+    if not m:
+        return None
+    explained = bool(m[2]) and any(map(_explains_cli, stage_rows))
+    return f'CLI: {m[1]} status "{m[2]}"', explained
+
+
+def _scorch_failed(
+    res, settings, host, run: dict, i: int, since: str, judge, timed_out, cap, output=""
+):
+    """The FAIL rows of an attempt's results (one synthetic row for a timed-out first attempt,
+    and one for a CLI failure the stage rows do not explain)."""
     if timed_out:
         return [("", "", "", "FAIL", f"first attempt exceeded {cap} s")]
     background, expect = judge
     rows = evaluate(run, collect(res, settings, host, i, since), background, expect)
-    return [r for r in rows if r[3] == "FAIL"]
+    failed = [r for r in rows if r[3] == "FAIL"]
+    end = cli_end(output, rows)
+    if end and not end[1] and not failed:
+        failed.append(("", "", "", "FAIL", end[0]))
+    return failed
 
 
 # How phenix-apps' SCORCH components log what they run on a VM, and a command's exit code.
@@ -603,7 +629,9 @@ def _scorch_run(res, settings, host, runs, i, judge, settle, clock, first_cap) -
                 continue
             attempt += 1
             log = _write_attempt_log(res, settings, i, attempt, output)
-            failed = _scorch_failed(res, settings, host, run, i, since, judge, timed_out, first_cap)
+            failed = _scorch_failed(
+                res, settings, host, run, i, since, judge, timed_out, first_cap, output
+            )
             if not failed:
                 logger.success("run {} ({}) passed on attempt {}", i, run.get("name"), attempt)
                 return
