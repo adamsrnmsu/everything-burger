@@ -18,6 +18,8 @@
 | `BURGER_SITE_CONFIG` | `~/.config/burger/site.yaml` if it exists | the [site file](proxy.md): proxy, CA certificates and mirrors for docker steps and git |
 | `BURGER_BENCH_TAGS`, `BURGER_BENCH_CYCLE_MS`, `BURGER_BENCH_SECS`, `BURGER_BENCH_MAX_CYCLE_S` | `800`, `100`, `20`, `2.0` | the `bench` switchboard: output tags, field-device scan cycle (ms), measuring window (s) and the pass limit (s per write cycle) |
 | `BURGER_MMCAP_SECONDS` | `10` | the `mm-capture` probe: seconds each capture runs before it is stopped and read back |
+| `BURGER_MMCTR_IMAGE` | the minimega container's image | the `mm-container` probe: a Docker image already on the host, whose root file system the container uses |
+| `BURGER_MMCTR_SECONDS` | `20` | the `mm-container` probe: seconds to wait for each state change |
 | `BURGER_VM_PASSWORD` | unset | root password of the `bennu.qc2` image, for the `ssh` switchboard only. It ends up in the rendered `scenario.json`, so keep it a lab-only value |
 
 Fixed: upstream repos are `sandialabs/*`, PRs merge onto `main`, and the

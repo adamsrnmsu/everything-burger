@@ -1,0 +1,13 @@
+# minimega container on a cgroup v2 host (minimega #1786): the mm-container probe launches one
+# container with a memory and CPU limit and reads the cgroup back. The stock minimega image
+# predates #1786, so the board builds master; the probe skips itself, and launches nothing, on
+# a minimega whose cgroup v2 is not set up. Named mmctr: ebwes-mmctr stays within 15 characters.
+about: one minimega container with cgroup v2 limits on the arm64 range
+route: waterway-arm64
+apps: {prs: []}
+minimega: {branch: master, remote: upstream}
+probes: [mm-container]
+items:
+  health/field-device: on
+  health/simulink-provider: on
+  health/modbus-polled: on
