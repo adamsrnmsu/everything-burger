@@ -557,10 +557,13 @@ def _synthetic_manifest(board) -> dict:
 
 
 def _check_topologies(res: Resolved, rd: Path, name: str) -> Path | None:
-    """Where the route's topology lives: BURGER_TOPOLOGIES, else the synced tree."""
+    """Where the route's topology lives: BURGER_TOPOLOGIES, else the board's
+    `topologies:`, else the synced tree."""
     if res.route.base:
         return None
     env = os.environ.get("BURGER_TOPOLOGIES")
+    if not env and res.board.topologies:
+        return vcs.local_topologies(res.board, res.route.topology_dir)
     topo_dir = (Path(env) if env else rd) / res.route.topology_dir
     if not topo_dir.is_dir():
         raise BurgerError(

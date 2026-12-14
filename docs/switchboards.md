@@ -18,6 +18,7 @@ characters):
 | `overrides` | per-item changes to `config` or `verify` |
 | `linux_only` | same as `--linux-only` |
 | `keep` | `true`: `run` leaves the experiment up after a passing verify, as `--keep` does, for hand work on it afterwards; `burger down <board>` removes it |
+| `topologies` | a directory holding the route's topology directory, e.g. `/phenix/topologies`: `sync` copies `<dir>/<topology_dir>` (symlinks followed) instead of archiving upstream sceptre-phenix-topologies `main`, so local and uncommitted changes (an edited topology, a new gwbk) are used. The manifest and report record `local:<path>` instead of a commit; `check` uses it too unless `BURGER_TOPOLOGIES` is set. Not for a route with `base:` (site), which brings its own files |
 | `fdlogs` | field-device log knobs, see [verify](verify.md#field-device-logs): `fail_on` (`crash`, `error` or `none`; default `crash` when the board installs a bennu deb from a PR or branch, else `none`), `flood_bytes_per_min` (50000000), `repeat` (5000) |
 | `runs` | explicit run layout; by default burger builds `health` plus one run per item from the item's `stages` |
 

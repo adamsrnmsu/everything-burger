@@ -8,6 +8,8 @@
 about: "bennu main deb + pybennu on soap with Ignition kept; stays up"
 route: soap
 keep: true
+# Use local topologies directory
+topologies: /phenix/topologies
 apps: {prs: []}
 bennu:
   branch: main

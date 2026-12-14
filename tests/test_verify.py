@@ -567,3 +567,14 @@ def test_verify_adds_the_cli_row_per_run(settings, monkeypatch):
     _attempts(board_dir(settings, "bennu"), 0, _EMPTY)
     rows = [r for r in v.verify(res, settings, host) if "experiment scorch" in r.check]
     assert [(r.check, r.verdict) for r in rows] == [("run 0 phenix experiment scorch", "FAIL")]
+
+
+def test_report_names_a_local_topology_in_full(settings, monkeypatch):
+    res, _ = setup(settings, monkeypatch)
+    man = MAN | {"synced": "t", "topologies": "local:/phenix/topologies_opensource/soap"}
+    out = v.render_report(res, man, {"linux_only": False}, [])
+    assert "- topologies: `local:/phenix/topologies_opensource/soap`" in out
+    sha = v.render_report(
+        res, MAN | {"synced": "t", "topologies": "e" * 40}, {"linux_only": False}, []
+    )
+    assert "- topologies: `eeeeeeeeee`" in sha

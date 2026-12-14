@@ -1344,3 +1344,16 @@ def test_verify_shows_its_table_and_panel_through_show(monkeypatch, settings):
     res = SimpleNamespace(board=SimpleNamespace(name="baseline"))
     assert cli._verify(res, settings, None, None, None, shown.append) == 0
     assert shown == ["table", "panel"]
+
+
+def test_check_topologies_prefers_env_then_the_boards_directory(settings, tmp_path, monkeypatch):
+    (tmp_path / "local" / "soap").mkdir(parents=True)
+    (tmp_path / "env" / "soap").mkdir(parents=True)
+    b = dataclasses.replace(
+        load_switchboard("bennusoap", settings), topologies=str(tmp_path / "local")
+    )
+    res = SimpleNamespace(board=b, route=SimpleNamespace(base=None, topology_dir="soap"))
+    monkeypatch.delenv("BURGER_TOPOLOGIES", raising=False)
+    assert cli._check_topologies(res, tmp_path / "rd", "bennusoap") == tmp_path / "local" / "soap"
+    monkeypatch.setenv("BURGER_TOPOLOGIES", str(tmp_path / "env"))
+    assert cli._check_topologies(res, tmp_path / "rd", "bennusoap") == tmp_path / "env" / "soap"

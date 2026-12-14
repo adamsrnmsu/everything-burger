@@ -274,7 +274,9 @@ def _row_line(r: Row) -> str:
 def render_report(
     res: Resolved, man: dict, state: dict, rows: list[Row], fd_cfg: dict | None = None
 ) -> str:
-    topologies = (man.get("topologies") or "site route")[:10]
+    topologies = man.get("topologies") or "site route"
+    if not topologies.startswith("local:"):  # a commit: its short sha
+        topologies = topologies[:10]
     linux_only = " (linux-only)" if state["linux_only"] else ""
     lines = [
         f"# everything-burger switchboard `{res.board.name}` ({res.board.exp})",

@@ -592,3 +592,35 @@ def test_prs_reads_gh_under_the_real_run_contract(settings, monkeypatch):
         host = _gh_host({"sandialabs/sceptre-bennu": [pr]}, rc=rc)
         host.run = _strict(host.run)
         assert [r["number"] for r in prs(settings, host, "me")] == want
+
+
+def _local_tree(tmp_path):
+    """<tmp>/real/soap with a nested file, and <tmp>/topologies/soap a symlink to it."""
+    real = tmp_path / "real" / "soap"
+    (real / "injects" / "ignition").mkdir(parents=True)
+    (real / "topology.yaml").write_text("local\n")
+    (real / "injects" / "ignition" / "x.gwbk").write_text("gwbk\n")
+    (tmp_path / "topologies").mkdir()
+    (tmp_path / "topologies" / "soap").symlink_to(real)
+    return tmp_path / "topologies", real
+
+
+def test_sync_topologies_copies_the_boards_local_directory(settings, tmp_path):
+    local, real = _local_tree(tmp_path)
+    board = dataclasses.replace(load_switchboard("bennusoap", settings), topologies=str(local))
+    rd = tmp_path / "rd"
+    (rd / "soap").mkdir(parents=True)
+    (rd / "soap" / "stale.yaml").write_text("old sync\n")
+    host = FakeHost()
+    got = vcs._sync_topologies(host, settings, rd, "soap", board)
+    assert got == f"local:{real.resolve()}"
+    assert (rd / "soap" / "topology.yaml").read_text() == "local\n"
+    assert (rd / "soap" / "injects" / "ignition" / "x.gwbk").read_text() == "gwbk\n"
+    assert not (rd / "soap").is_symlink() and not (rd / "soap" / "stale.yaml").exists()
+    assert host.calls == []  # no git: nothing fetched from upstream
+
+
+def test_sync_topologies_names_a_missing_local_directory(settings, tmp_path):
+    board = dataclasses.replace(load_switchboard("bennusoap", settings), topologies=str(tmp_path))
+    with pytest.raises(BurgerError, match=r"topologies: no soap/ in "):
+        vcs._sync_topologies(FakeHost(), settings, tmp_path / "rd", "soap", board)

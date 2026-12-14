@@ -1,6 +1,7 @@
 import dataclasses
 
 import pytest
+import yaml
 
 from burger.config import BurgerError
 from burger.switchboard import (
@@ -121,6 +122,27 @@ def test_bennusoap_keeps_ignition_and_stays_up(settings):
     assert b.keep and len(b.exp) <= 15
     assert not load_switchboard("pybennu", settings).keep
     assert "ignition" in resolve(b, settings).requires.keep_nodes
+
+
+@pytest.mark.parametrize("val", ["", 3, ["/phenix/topologies"]])
+def test_topologies_must_be_a_path(settings, tmp_path, val):
+    (tmp_path / "switchboards").mkdir()
+    doc = yaml.safe_dump({"route": "waterway", "topologies": val})
+    (tmp_path / "switchboards" / "zz.yaml").write_text(doc)
+    with pytest.raises(BurgerError, match=r"zz\.yaml: topologies must be a directory path"):
+        load_switchboard("zz", dataclasses.replace(settings, root=tmp_path))
+
+
+@pytest.mark.usefixtures("site_env")
+def test_topologies_needs_a_route_with_a_topology_directory(settings):
+    b = board(settings, "baseline", topologies="/phenix/topologies")
+    with pytest.raises(BurgerError, match="route 'site' brings its own topology files"):
+        resolve(b, settings, route_name="site")
+
+
+def test_bennusoap_uses_the_local_topologies(settings):
+    assert load_switchboard("bennusoap", settings).topologies == "/phenix/topologies"
+    assert load_switchboard("pybennu", settings).topologies is None
 
 
 def test_harden_tcpdump_counts_gre(settings):
