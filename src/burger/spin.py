@@ -6,13 +6,15 @@ is a (character, style) pair; burger.ui assembles cells into rich Text.
 
 import math
 
-# Colors of the little burger, one pixel per half of a terminal cell.
+# Colors of the little burger, one pixel per half of a terminal cell. Each is an exact
+# xterm-256 color, so a terminal without truecolor (limactl shell sends no COLORTERM)
+# shows the same burger and not the nearest match (a brown patty went olive).
 _COLOR = {
-    "B": "#d9a25f",  # top bun
-    "S": "#f5e6c8",  # sesame seed
-    "G": "#5fae3c",  # lettuce
-    "P": "#6b3a1f",  # patty
-    "D": "#b07d43",  # bottom bun
+    "B": "#d7af5f",  # top bun
+    "S": "#ffd7af",  # sesame seed
+    "G": "#5faf00",  # lettuce
+    "P": "#5f0000",  # patty
+    "D": "#af875f",  # bottom bun
 }
 
 # Each frame is two pixel rows of four pixels ("." is empty): the burger tumbles
@@ -28,8 +30,11 @@ INTERVAL = 0.15  # seconds per tumble frame
 
 
 def _cell(top: str, bottom: str) -> tuple[str, str]:
-    """Two stacked pixels in one cell: an upper half block, colored on both halves."""
-    fg, bg = _COLOR.get(top), _COLOR.get(bottom)
+    return half_block(_COLOR.get(top), _COLOR.get(bottom))
+
+
+def half_block(fg: str | None, bg: str | None) -> tuple[str, str]:
+    """Two stacked pixels (colors or None) in one cell: an upper half block, colored on both."""
     if fg and bg:
         return "▀", f"{fg} on {bg}"
     if fg:

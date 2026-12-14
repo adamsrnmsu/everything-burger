@@ -16,16 +16,16 @@ def test_each_tumble_frame_is_four_cells_with_no_gaps():
 
 def test_upright_burger_is_a_bun_dome_over_patty_and_lettuce():
     assert spin.FRAMES[0] == [
-        ("▄", "#5fae3c"),  # lettuce peeks out under an empty corner
-        ("▀", "#d9a25f on #6b3a1f"),  # bun over patty
-        ("▀", "#d9a25f on #6b3a1f"),
-        ("▄", "#5fae3c"),
+        ("▄", "#5faf00"),  # lettuce peeks out under an empty corner
+        ("▀", "#d7af5f on #5f0000"),  # bun over patty
+        ("▀", "#d7af5f on #5f0000"),
+        ("▄", "#5faf00"),
     ]
 
 
 def test_cell_halves():
     assert spin._cell(".", ".") == (" ", "")
-    assert spin._cell("B", ".") == ("▀", "#d9a25f")
+    assert spin._cell("B", ".") == ("▀", "#d7af5f")
 
 
 def test_icon_steps_one_frame_per_interval_and_wraps():
