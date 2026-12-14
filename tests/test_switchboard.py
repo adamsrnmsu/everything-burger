@@ -87,7 +87,7 @@ def test_experiment_name_too_long(settings):
 @pytest.mark.usefixtures("site_env")
 def test_every_switchboard_resolves(settings):
     names = all_switchboards(settings)
-    assert len(names) == 57
+    assert len(names) == 58
     for name in names:
         resolve(load_switchboard(name, settings), settings)
 
@@ -107,6 +107,20 @@ def test_switchboard_shapes(settings, tmp_path, body):
     (tmp_path / "switchboards" / "zz.yaml").write_text("route: waterway\n" + body)
     with pytest.raises(BurgerError, match=r"zz\.yaml: \w+ must be a mapping"):
         load_switchboard("zz", dataclasses.replace(settings, root=tmp_path))
+
+
+def test_keep_must_be_a_bool(settings, tmp_path):
+    (tmp_path / "switchboards").mkdir()
+    (tmp_path / "switchboards" / "zz.yaml").write_text("route: waterway\nkeep: yes please\n")
+    with pytest.raises(BurgerError, match=r"zz\.yaml: keep must be true or false"):
+        load_switchboard("zz", dataclasses.replace(settings, root=tmp_path))
+
+
+def test_bennusoap_keeps_ignition_and_stays_up(settings):
+    b = load_switchboard("bennusoap", settings)
+    assert b.keep and len(b.exp) <= 15
+    assert not load_switchboard("pybennu", settings).keep
+    assert "ignition" in resolve(b, settings).requires.keep_nodes
 
 
 def test_harden_tcpdump_counts_gre(settings):

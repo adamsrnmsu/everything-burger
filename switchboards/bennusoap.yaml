@@ -1,0 +1,19 @@
+# bennu and pybennu built from upstream main and installed on every bennu node of soap
+# (the four RTUs, power-provider and siren), with soap's Ignition gateway kept so its
+# DNP3 tags can be checked and remapped by hand against the new bennu. keep: true leaves
+# the experiment up after a passing verify; `burger down bennusoap` removes it.
+# Named bennusoap, not bennu-soap: ebwes-bennu-soap is over the 15-character limit.
+# Stock bennu.qc2 has every pybennu dependency the soap providers import but loguru;
+# the wheels install with --no-deps, so a new one goes in pip.
+about: "bennu main deb + pybennu on soap with Ignition kept; stays up"
+route: soap
+keep: true
+apps: {prs: []}
+bennu:
+  branch: main
+  install: [deb, pybennu]
+  pip: ["loguru>=0.7,<1"]
+items:
+  health/field-device: on
+  health/pybennu-provider: on
+  health/ignition-soap: on

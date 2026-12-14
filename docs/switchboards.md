@@ -17,6 +17,7 @@ characters):
 | `items` | `<item>: on` switches an item on (`apps/x`, `health/x` for the other kinds) |
 | `overrides` | per-item changes to `config` or `verify` |
 | `linux_only` | same as `--linux-only` |
+| `keep` | `true`: `run` leaves the experiment up after a passing verify, as `--keep` does, for hand work on it afterwards; `burger down <board>` removes it |
 | `fdlogs` | field-device log knobs, see [verify](verify.md#field-device-logs): `fail_on` (`crash`, `error` or `none`; default `crash` when the board installs a bennu deb from a PR or branch, else `none`), `flood_bytes_per_min` (50000000), `repeat` (5000) |
 | `runs` | explicit run layout; by default burger builds `health` plus one run per item from the item's `stages` |
 
@@ -30,6 +31,7 @@ this.
 | `baseline` | upstream `main` | stock `bennu.qc2` | health checks only. If this fails, the rig is broken, not a PR |
 | `bennu` | upstream `main` | bennu `main` deb and pybennu wheel (#59 merged) | health checks on a bennu `main` build |
 | `pybennu` | upstream `main` | bennu `main` deb and pybennu wheel (#59 merged) | soap without Ignition: `pybennu-power-solver` runs and logs through loguru, each C++ RTU queries it; siren's log file (advisory) |
+| `bennusoap` | upstream `main` | bennu `main` deb and pybennu wheel on every soap bennu node | soap **with Ignition** kept (`health/ignition-soap`, advisory: gateway on 8088, a DNP3 session to each RTU), the field-device and pybennu-provider health checks (no siren check: siren needs its LabJack, which a fully virtual soap lacks), and `keep: true`: it stays up for hand work such as remapping the gateway's tags to bennu main's DNP3 groups (BO to g10v2, BI to g1v2) |
 | `harden` | upstream `main` (#155 merged) | stock `bennu.qc2` | cc validators, pcap, tcpdump, mm (bridge capture with a spaced filter), pipe, mgmt_tap, mirror app into a `monitor` VM; offline: `pipe-bad-name` must be rejected |
 | `rtds` | #166 (#169, #177 merged) | bennu `main` pybennu wheel (#59 merged) | rtds, providerdata, collector and a baseline disruption on **your rig's** topology (`site` route), not waterway |
 | `provider` | #166 (#169, #177 merged) | stock `bennu.qc2` | providerdata, rtds (lifecycle only) and collector with a baseline disruption, on **soap**'s pybennu PyPower provider; health: the solver runs |

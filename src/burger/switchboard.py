@@ -13,7 +13,7 @@ from burger.routes import Route, load_route
 
 _FIELDS = {
     "about", "route", "apps", "bennu", "items", "overrides", "runs", "linux_only", "fdlogs",
-    "services", "minimega", "phenix", "probes",
+    "services", "minimega", "phenix", "probes", "keep",
 }  # fmt: skip
 _BENNU_KEYS = {"pr", "prs", "branch", "remote", "install", "pip", "pip_env"}
 _APPS_KEYS = {"prs", "branch", "remote", "contains"}
@@ -48,6 +48,7 @@ class Switchboard:
     phenix: dict | None = None  # like minimega: run on this sceptre-phenix
     phenix_from: str = "board"  # "flag" when --phenix chose it
     probes: list[str] = field(default_factory=list)  # burger.probes run by verify
+    keep: bool = False  # `run` leaves the experiment up after a passing verify, like --keep
 
 
 @dataclass
@@ -201,6 +202,8 @@ def load_switchboard(name: str, settings: Settings) -> Switchboard:
         if not isinstance(doc.get(key) or {}, dict):
             raise BurgerError(f"{path}: {key} must be a mapping, not {doc[key]!r}")
     apps_prs, branch = _apps(path, doc.get("apps") or {})
+    if not isinstance(doc.get("keep", False), bool):
+        raise BurgerError(f"{path}: keep must be true or false, not {doc['keep']!r}")
     return Switchboard(
         name=name,
         about=(doc.get("about") or "").strip(),
@@ -218,6 +221,7 @@ def load_switchboard(name: str, settings: Settings) -> Switchboard:
         fdlogs=_fdlogs(path, doc.get("fdlogs")),
         **pinned,
         probes=probes,
+        keep=doc.get("keep", False),
     )
 
 

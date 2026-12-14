@@ -277,13 +277,13 @@ def _run_steps(args, s, host, view, show=None) -> int:
         out.rule(f"verify {name}", style="dim")
     mark.start("verify")
     code = 1
+    res = _board(s, name, args.linux_only, route=args.route)
+    keep = args.keep or res.board.keep  # a board's keep: true is a standing --keep
     try:
-        code = _verify(
-            _board(s, name, args.linux_only, route=args.route), s, host, timings, args.keep, show
-        )
+        code = _verify(res, s, host, timings, keep, show)
     finally:
         mark.finish("verify", code == 0)
-    if code == 0 and not args.keep:  # a failing switchboard stays up to debug
+    if code == 0 and not keep:  # a failing switchboard stays up to debug
         _one(argparse.Namespace(cmd="down"), s, host, name)
     return code
 
