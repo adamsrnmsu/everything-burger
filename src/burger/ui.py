@@ -8,14 +8,17 @@ from pathlib import Path
 
 import pyfiglet
 from loguru import logger
+from rich.cells import cell_len
 from rich.console import Console
 from rich.layout import Layout
 from rich.live import Live
 from rich.panel import Panel
+from rich.segment import Segment
+from rich.style import Style
 from rich.table import Table
 from rich.text import Text
 
-from burger import spin
+from burger import spin, stack
 from burger.checks import Row
 
 # Optional truecolor ASCII art (scripts/make_mascot.py), shipped as package data so
@@ -154,6 +157,7 @@ class RunView:
         self.lines: deque[str] = deque(maxlen=tail)
         self.output: deque[str] = deque(maxlen=tail)
         self.clock = clock
+        self.settled = False
 
     def start(self, name: str) -> None:
         self.steps[name].update(state="running", began=self.clock())
@@ -167,6 +171,14 @@ class RunView:
 
     def out(self, line: str) -> None:
         self.output.append(line.rstrip("\n"))
+
+    def settle(self) -> None:
+        """From now on draw the stack as it ends: every layer down, the bottles gone. The
+        view stops right after the last step, so this is the frame left on the screen."""
+        self.settled = True
+
+    def stack_now(self) -> float:
+        return self.clock() + (SETTLE if self.settled else 0.0)
 
     def _mark(self, state: str, now: float) -> Text:
         if state == "running":
@@ -188,7 +200,70 @@ class RunView:
         layout = Layout()
         steps = Layout(Panel(table, title="steps", title_align="left"), size=len(self.steps) + 2)
         layout.split_column(steps, *(Layout(_pane(t, ls, room)) for t, ls in panes))
-        yield layout
+        lines = console.render_lines(layout, options)
+        top = len(self.steps) + 3  # under the steps pane and the top border of the pane below
+        x0 = options.max_width - BOX_W - 2
+        if x0 >= MIN_LOG and len(lines) > top + BOX_ROWS:
+            for r, cells in enumerate(_box(self.steps, self.stack_now())):
+                lines[top + r] = _stamp(lines[top + r], x0, cells)
+        for line in lines:
+            yield from line
+            yield Segment.line()
+
+
+# The burger stack box over the right of the panes: the art with a clear cell each side,
+# the status line, and a border. Where the art is clear, the log shows through, dimmed.
+BOX_W = stack.W + 16
+BOX_ROWS = stack.H // 2 + 3
+MIN_LOG = 40  # columns the panes keep left of the box; a narrower terminal gets no box
+SETTLE = 60.0  # seconds ahead a settled stack is drawn: past every drop and the sauce
+_EDGE = "grey42"
+_SEE_THROUGH = Style(dim=True)
+_PANE_EDGES = "─│╭╮╰╯"  # pane borders do not show through: they would cut across the art
+
+
+def _box(steps, now: float) -> list[list[tuple[str, str] | None]]:
+    inner = BOX_W - 2
+    pad = (inner - stack.W) // 2
+    rule = [("─", _EDGE)] * inner
+    rows = [[("╭", _EDGE), *rule, ("╮", _EDGE)]]
+    for art in stack.frame(steps, now):
+        rows.append(
+            [("│", _EDGE), *[None] * pad, *art, *[None] * (inner - pad - stack.W), ("│", _EDGE)]
+        )
+    rows.append([("│", _EDGE), *_status(steps, now, inner), ("│", _EDGE)])
+    rows.append([("╰", _EDGE), *rule, ("╯", _EDGE)])
+    return rows
+
+
+def _status(steps, now: float, width: int) -> list[tuple[str, str]]:
+    """The line under the stack, led by the tumbling burger while a step runs."""
+    mood, words = stack.status(steps, now)
+    lead = {"running": spin.icon(now), "burnt": stack.BURNT_ICON}.get(mood, [])
+    style = {"burnt": "red", "done": "green"}.get(mood, "")
+    cells = [(" ", ""), *lead, *([(" ", "")] if lead else []), *((ch, style) for ch in words)]
+    return (cells + [(" ", "")] * width)[:width]
+
+
+def _stamp(line: list[Segment], x0: int, cells) -> list[Segment]:
+    """`line` with `cells` drawn from column x0: a cell of None shows what was there, dimmed."""
+    before, under, after = Segment.divide(
+        line, [x0, x0 + len(cells), Segment.get_line_length(line)]
+    )
+    # ponytail: a wide character under the box shows as blanks; fine for a log tail
+    behind = [
+        (" " if cell_len(ch) != 1 or ch in _PANE_EDGES else ch, seg.style)
+        for seg in under
+        for ch in seg.text
+        for _ in range(cell_len(ch))
+    ]
+    mid = [
+        Segment(c[0], Style.parse(c[1]))
+        if c
+        else Segment(behind[i][0], (behind[i][1] or Style()) + _SEE_THROUGH)
+        for i, c in enumerate(cells)
+    ]
+    return [*before, *mid, *after]
 
 
 def _pane(title: str, lines, room: int) -> Panel:
@@ -226,7 +301,10 @@ def run_view(console: Console, steps):
     _view = RunView(steps)
     try:
         with Live(_view, console=console, refresh_per_second=1 / spin.INTERVAL):
-            yield _view
+            try:
+                yield _view
+            finally:
+                _view.settle()  # Live draws once more on the way out: the burger as it ended
     finally:
         _view = None
 
