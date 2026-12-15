@@ -1,10 +1,11 @@
 """The burger stack: one layer per run step, drawn in half-block pixels over the live view.
 
 Pure frame math like spin.py, with no rich import. A step's layer hovers at the top of
-the box while the step runs and falls onto the stack when it finishes. After build,
-ketchup and mustard bottles come down, stop above the patty and sauce it. A failed run
-burns the whole burger. Every animation reads the clock against the step times RunView
-keeps, so the run never waits on it.
+the box while the step runs and falls onto the stack when it finishes. While build
+runs, the patty sizzles on a grill and flips now and then; the grill sinks away as it
+drops. After build, ketchup and mustard bottles come down, stop above the patty and
+sauce it. A failed run burns the whole burger. Every animation reads the clock against
+the step times RunView keeps, so the run never waits on it.
 """
 
 from burger.spin import _COLOR as BURGER
@@ -21,9 +22,16 @@ COLOR = BURGER | {
     "W": "#ffffff",  # bottle label and cap
     "E": "#ff5f00",  # ember
     "F": "#949494",  # smoke
+    "Q": "#ffaf00",  # flame at the coals
+    "Z": "#af0000",  # flame tip and dim coal
+    "H": "#262626",  # grill marks
+    "I": "#8a8a8a",  # grate
+    "C": "#4e4e4e",  # kettle
+    "L": "#767676",  # kettle shine
+    "N": "#121212",  # inside the kettle, behind the flames
 }
 # What each pixel turns into once the run fails: char, darkest on the patty.
-BURNT = {k: "#1c1c1c" for k in "PGRKM"} | {k: "#3a3a3a" for k in "DBSY"}
+BURNT = {k: "#1c1c1c" for k in "PGRKMH"} | {k: "#3a3a3a" for k in "DBSY"}
 BURNT_ICON = [("▀", "#3a3a3a on #1c1c1c"), ("▀", "#1c1c1c on #121212")] * 2
 
 # Each run step's layer, top pixel row first, bottom of the burger first.
@@ -40,12 +48,38 @@ LAYERS = {
         "BBBBBBBBBBBBBBBBBB",
     ),
 }
+# The patty after its first flip, seared on the grill, and edge-on as it flips.
+GRILLED = (" PPPPPPPPPPPPPPPP ", "PPPHPPPPHPPPPHPPPP", " PHPPPPHPPPPHPPPP ")
+EDGE = ("", "PPPPPPPPPPPPPPPPPP")
+# The kettle grill under the hovering patty: the grate, the dark room for the flames,
+# the coals and the bowl on its legs. Flames come up in tongues of TONGUE columns; a tongue's
+# height is its profile plus a jitter that changes every flicker.
+GRATE = 4  # pixel row, just under the patty as it rests on its bob
+COALS = GRATE + 6
+GRILL = (  # from the grate row down; the grate goes on over the flames
+    "",
+    "NNNNNNNNNNNNNNNNNN",
+    "NNNNNNNNNNNNNNNNNN",
+    "NNNNNNNNNNNNNNNNNN",
+    "NNNNNNNNNNNNNNNNNN",
+    "NNNNNNNNNNNNNNNNNN",
+    "CEZEEZEEZEZEEZEEZC",
+    " CLLCCCCCCCCCCCCC ",
+    "  CLCCCCCCCCCCCC  ",
+    "    CCCCCCCCCC    ",
+    "    C   CC   C    ",
+    "   C    CC    C   ",
+)
+TONGUE = (1, 3, 5, 6, 4, 2)
+JITTER = (0, 1, -1, 1, 0, -2, 1, 0, -1)
 BOTTLE = ("XXXX", "XXXX", "XWWX", "XXXX", " XX ", " WW ")  # upside down, nozzle last
 BOTTLES = ((3, "K"), (11, "M"))  # left column, sauce
 
 # Seconds, all exact in binary so tests can land on a boundary: a layer's fall, a hover
-# bob, a drip, a smoke puff's rise, and the bottles' one visit (in, spray, out).
+# bob, a drip, a smoke puff's rise, the bottles' one visit (in, spray, out), the grill's
+# rise, a flame flicker, the time between flips, and a flip.
 DROP, BOB, DRIP, PUFF = 0.5, 0.5, 0.25, 1.25
+RISE, FLICKER, FLIP, FLIPPING = 0.5, 0.25, 4.0, 0.5
 SAUCE_IN, SAUCE_SPRAY, SAUCE_OUT = 0.5, 2.25, 0.5
 VISIT = SAUCE_IN + SAUCE_SPRAY + SAUCE_OUT
 
@@ -83,7 +117,7 @@ class _Canvas:
         self.burnt = burnt
 
     def paint(self, x: int, y: int, key: str) -> None:
-        if y >= 0:  # bottles and smoke start above the box
+        if 0 <= y < H:  # bottles and smoke start above the box, the grill below it
             self.px[y][x] = (BURNT.get(key) if self.burnt else None) or COLOR[key]
 
     def art(self, x: int, y: int, rows, sub: str = "") -> None:
@@ -139,13 +173,50 @@ def _smoke(c: _Canvas, top: int, now: float) -> None:
         c.paint(x, top - 1 - rise, "F")
 
 
+def _grill_dy(steps, now: float) -> int | None:
+    """Pixel rows the grill sits below its place, or None with no build to grill. It rises
+    from the bottom of the box once the bun has landed and sinks back out as the patty
+    drops, behind the stack both ways."""
+    st = steps.get("build")
+    if not st or st["state"] not in ("running", "ok"):
+        return None
+    if st["state"] == "running":
+        return round((H - GRATE) * (1 - min(1.0, (now - st["began"] - DROP) / RISE)))
+    return round((H - GRATE) * (now - _finished(st)) / DROP)
+
+
+def _grill(c: _Canvas, dy: int, now: float) -> None:
+    """Tongues of flame over the coals in a dark kettle: red at the tip, then orange, then
+    yellow. The grate goes on last; the tips lick up past it when the patty bobs up."""
+    tick = int(now / FLICKER)
+    c.art(0, GRATE + dy, GRILL)
+    for x in range(W):
+        u = x + tick % 2  # the tongues sway a column each flicker
+        h = TONGUE[u % len(TONGUE)] + JITTER[(u // len(TONGUE) * 4 + tick) % len(JITTER)]
+        for d in range(h):
+            c.paint(x, COALS + dy - h + d, "ZEQ"[min(d, 2)])
+    c.art(0, GRATE + dy, ("I" * W,))
+
+
+def _patty(st, now: float):
+    """The patty's rows: plain until its first flip, seared after, edge-on while it flips."""
+    t = (now if st["state"] == "running" else _finished(st)) - st["began"]
+    flips = int(t / FLIP)
+    if st["state"] == "running" and flips and t % FLIP < FLIPPING:
+        return EDGE
+    return GRILLED if flips else LAYERS["build"]
+
+
 def frame(steps, now: float) -> list[list[tuple[str, str] | None]]:
     """The stack at `now`: H/2 rows of W cells, (char, style) or None where the box is clear."""
     burnt = any(st["state"] == "FAIL" for st in steps.values())
     c = _Canvas(burnt)
     placed = _placed(steps, now)
+    dy = _grill_dy(steps, now)
+    if dy is not None:
+        _grill(c, dy, now)
     for name, y, _ in placed:
-        c.art(0, y, LAYERS[name])
+        c.art(0, y, _patty(steps[name], now) if name == "build" else LAYERS[name])
         if steps[name]["state"] == "FAIL":
             for x in (4, 9, 14):
                 if c.px[y][x]:  # embers on the layer that failed, not in its gaps
@@ -181,4 +252,5 @@ def status(steps, now: float) -> tuple[str, str]:
         return "idle", words
     t = _sauce_t(steps, now)
     sauce = " · sauce" if t is not None and 0 <= t < VISIT else ""
-    return "running", f"{words} · {running[0]}{sauce}"
+    grill = " · grill" if running[0] == "build" else ""
+    return "running", f"{words} · {running[0]}{sauce}{grill}"
