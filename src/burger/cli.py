@@ -277,13 +277,13 @@ def _run_steps(args, s, host, view, show=None) -> int:
         out.rule(f"verify {name}", style="dim")
     mark.start("verify")
     code = 1
+    res = _board(s, name, args.linux_only, route=args.route)
+    keep = args.keep or res.board.keep  # a board's keep: true is a standing --keep
     try:
-        code = _verify(
-            _board(s, name, args.linux_only, route=args.route), s, host, timings, args.keep, show
-        )
+        code = _verify(res, s, host, timings, keep, show)
     finally:
         mark.finish("verify", code == 0)
-    if code == 0 and not args.keep:  # a failing switchboard stays up to debug
+    if code == 0 and not keep:  # a failing switchboard stays up to debug
         _one(argparse.Namespace(cmd="down"), s, host, name)
     return code
 
@@ -557,10 +557,13 @@ def _synthetic_manifest(board) -> dict:
 
 
 def _check_topologies(res: Resolved, rd: Path, name: str) -> Path | None:
-    """Where the route's topology lives: BURGER_TOPOLOGIES, else the synced tree."""
+    """Where the route's topology lives: BURGER_TOPOLOGIES, else the board's
+    `topologies:`, else the synced tree."""
     if res.route.base:
         return None
     env = os.environ.get("BURGER_TOPOLOGIES")
+    if not env and res.board.topologies:
+        return vcs.local_topologies(res.board, res.route.topology_dir)
     topo_dir = (Path(env) if env else rd) / res.route.topology_dir
     if not topo_dir.is_dir():
         raise BurgerError(

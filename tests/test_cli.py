@@ -527,7 +527,9 @@ def test_run_error_says_minimega_stays_swapped(monkeypatch, capsys, label, fails
     )
     monkeypatch.setattr(cli, "_one", one)
     monkeypatch.setattr(cli, "render", lambda *a: None)
-    no_topology = SimpleNamespace(route=SimpleNamespace(topology_dir=None))
+    no_topology = SimpleNamespace(
+        route=SimpleNamespace(topology_dir=None), board=SimpleNamespace(keep=False)
+    )
     monkeypatch.setattr(cli, "_board", lambda *a, **k: no_topology)
     monkeypatch.setattr(cli.vcs, "load_manifest", lambda *a: {})
     monkeypatch.setattr(cli, "_salvage_fdlogs", lambda *a: None)
@@ -568,7 +570,9 @@ def test_run_view_marks_verify_failed_when_it_raises(monkeypatch):
     view = SimpleNamespace(
         start=lambda n: marks.append((n, "start")), finish=lambda n, ok=True: marks.append((n, ok))
     )
-    no_topology = SimpleNamespace(route=SimpleNamespace(topology_dir=None))
+    no_topology = SimpleNamespace(
+        route=SimpleNamespace(topology_dir=None), board=SimpleNamespace(keep=False)
+    )
     monkeypatch.setattr(cli, "_one", lambda *a: None)
     monkeypatch.setattr(cli, "render", lambda *a: None)
     monkeypatch.setattr(cli, "_board", lambda *a, **k: no_topology)
@@ -1121,18 +1125,27 @@ def test_run_pipeline_marks_the_failed_step(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "code,keep,down", [(0, False, True), (0, True, False), (1, False, False), (1, True, False)]
+    "code,keep,board_keep,down",
+    [
+        (0, False, False, True),
+        (0, True, False, False),
+        (0, False, True, False),  # the board's keep: true is a standing --keep
+        (1, False, False, False),
+        (1, True, False, False),
+    ],
 )
-def test_run_steps_downs_only_a_passing_unkept_board(monkeypatch, code, keep, down):
-    calls = []
+def test_run_steps_downs_only_a_passing_unkept_board(monkeypatch, code, keep, board_keep, down):
+    calls, kept = [], []
+    res = SimpleNamespace(board=SimpleNamespace(keep=board_keep))
     monkeypatch.setattr(cli, "_run_pipeline", lambda *a: {})
-    monkeypatch.setattr(cli, "_board", lambda *a, **k: None)
-    monkeypatch.setattr(cli, "_verify", lambda *a: code)
+    monkeypatch.setattr(cli, "_board", lambda *a, **k: res)
+    monkeypatch.setattr(cli, "_verify", lambda *a: kept.append(a[4]) or code)
     monkeypatch.setattr(cli, "_one", lambda args, s, h, n: calls.append(args.cmd))
     buf = _tty_out(monkeypatch)
     args = SimpleNamespace(board="b", linux_only=False, route=None, keep=keep)
     assert cli._run_steps(args, None, None, None) == code
     assert calls == (["down"] if down else [])
+    assert kept == [keep or board_keep]  # the summary panel says it was left up
     assert "verify b" in buf.getvalue()
 
 
@@ -1331,3 +1344,16 @@ def test_verify_shows_its_table_and_panel_through_show(monkeypatch, settings):
     res = SimpleNamespace(board=SimpleNamespace(name="baseline"))
     assert cli._verify(res, settings, None, None, None, shown.append) == 0
     assert shown == ["table", "panel"]
+
+
+def test_check_topologies_prefers_env_then_the_boards_directory(settings, tmp_path, monkeypatch):
+    (tmp_path / "local" / "soap").mkdir(parents=True)
+    (tmp_path / "env" / "soap").mkdir(parents=True)
+    b = dataclasses.replace(
+        load_switchboard("bennusoap", settings), topologies=str(tmp_path / "local")
+    )
+    res = SimpleNamespace(board=b, route=SimpleNamespace(base=None, topology_dir="soap"))
+    monkeypatch.delenv("BURGER_TOPOLOGIES", raising=False)
+    assert cli._check_topologies(res, tmp_path / "rd", "bennusoap") == tmp_path / "local" / "soap"
+    monkeypatch.setenv("BURGER_TOPOLOGIES", str(tmp_path / "env"))
+    assert cli._check_topologies(res, tmp_path / "rd", "bennusoap") == tmp_path / "env" / "soap"
