@@ -36,7 +36,8 @@ def test_build_image_runs_the_repo_dockerfile(settings, tmp_path):
     wt = tmp_path / "minimega"
     assert minimega.build_image(host, wt, SHA) == TAG
     assert host.calls[-1] == [
-        "docker", "build", "-f", str(wt / "docker" / "Dockerfile"), "-t", TAG, str(wt)
+        "docker", "build", "-f", str(wt / "docker" / "Dockerfile"),
+        "--label", "burger.built=1", "-t", TAG, str(wt)
     ]  # fmt: skip
 
 
@@ -59,9 +60,10 @@ def test_build_image_puts_the_routes_layer_on_the_pr_build(settings, tmp_path):
     assert tag.startswith(TAG + "-") and tag != TAG
     ctx = settings.work / "minimega" / "layer"
     assert host.calls[-2] == [
-        "docker", "build", "-f", str(wt / "docker" / "Dockerfile"), "-t", base, str(wt)
+        "docker", "build", "-f", str(wt / "docker" / "Dockerfile"),
+        "--label", "burger.built=1", "-t", base, str(wt)
     ]  # fmt: skip
-    assert host.calls[-1] == ["docker", "build", "-t", tag, str(ctx)]
+    assert host.calls[-1] == ["docker", "build", "--label", "burger.built=1", "-t", tag, str(ctx)]
     assert (ctx / "Dockerfile").read_text().splitlines()[1] == f"FROM {base}"
     assert (ctx / "kvm-wrapper.sh").is_file() and not (ctx / "tmp").exists()
 

@@ -19,6 +19,7 @@ from rich.text import Text
 
 from burger import (
     __version__,
+    clean,
     experiment,
     fdlogs,
     invalid,
@@ -92,6 +93,7 @@ def _down(args, s, host, res: Resolved, name: str) -> int:
     experiment.services(res, s, host, "stop")
     minimega.restore(host, s)
     phenix.restore(host, s)
+    clean.after_down(host, s)
     return 0
 
 
@@ -499,6 +501,10 @@ def _update(args, s, host) -> int:
     return 0
 
 
+def _clean(args, s, host) -> int:
+    return clean.clean(host, s, args.dry_run, _say)
+
+
 def _ref(path: Path) -> str:
     return path.stem if path.parent.name == "components" else f"{path.parent.name}/{path.stem}"
 
@@ -689,6 +695,13 @@ def _parser() -> argparse.ArgumentParser:
         ("--dry-run", {"action": "store_true", "help": "print the commands, change nothing"}),
         ("--force", {"action": "store_true", "help": "update even while an experiment runs"}),
         fn=_update,
+        board=None,
+    )
+    add(
+        "clean",
+        "remove burger's superseded images and build cache unused for a week (down does it too)",
+        ("--dry-run", {"action": "store_true", "help": "list what would go, remove nothing"}),
+        fn=_clean,
         board=None,
     )
     sp = add("new", "copy a commented item template", fn=_new, board=None)

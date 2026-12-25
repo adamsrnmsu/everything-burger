@@ -200,7 +200,7 @@ def test_no_site_commands_unchanged(tmp_path, monkeypatch):
     uid = f"{os.getuid()}:{os.getgid()}"
     img = "burger-bennu-build:22.04"
     assert host.calls == [
-        ["docker", "build", "-t", img, f"{T}/wt/docker/test"],
+        ["docker", "build", "--label", "burger.built=1", "-t", img, f"{T}/wt/docker/test"],
         ["docker", "run", "--rm", "-v", f"{R}/wt:{R}/wt:ro", "-v", f"{T}/out:/out", img,
          "bash", "-ec",
          f"cp -r {R}/wt/src/pybennu /tmp/pyb && pip3 install -q uv && uv build -q --wheel "
@@ -240,8 +240,8 @@ def test_build_bennu_arm64_builds_natively_and_relabels_only_when_needed(tmp_pat
     assert man["bennu"]["relabel_needed"] is True and man["bennu"]["deb_arch"] == "amd64"
     assert man["bennu"]["deb_file"].endswith("_amd64.deb")
     build, make, ver = host.calls
-    assert build[:5] == ["docker", "build", "--platform", "linux/arm64", "-t"]
-    assert build[5] == "burger-bennu-build:22.04-arm64"
+    assert build[:4] == ["docker", "build", "--platform", "linux/arm64"]
+    assert build[build.index("-t") + 1] == "burger-bennu-build:22.04-arm64"
     for run in (make, ver):  # every container, the version probe too, is arm64
         assert run[:4] == ["docker", "run", "--platform", "linux/arm64"]
     script = make[-1]
@@ -339,7 +339,9 @@ def test_build_dockerfile_with_site(tmp_path):
     assert {p.name: p.read_bytes() for p in context.iterdir()} == before
     nosite = _host(tmp_path)
     build_dockerfile(nosite, context, "x:1")
-    assert nosite.calls == [["docker", "build", "-t", "x:1", str(context)]]
+    assert nosite.calls == [
+        ["docker", "build", "--label", "burger.built=1", "-t", "x:1", str(context)]
+    ]
 
 
 def test_bennu_check_prebuilds_verify_image_with_site(tmp_path):
