@@ -24,6 +24,7 @@ from burger.loader import load_yaml
 SITE_FIELDS = {"proxy", "ca_certs", "mirrors", "dockerfile_extra"}
 PROXY_FIELDS = {"http", "https", "no_proxy"}
 MIRROR_FIELDS = {"registry", "pypi", "apt", "go", "gosumdb", "git", "urls"}
+BUILT_LABEL = "burger.built"  # on every image burger builds, so clean knows its own untagged ones
 CA_IN_IMAGE = "/usr/local/share/ca-certificates/burger-site.crt"
 CA_VARS = (
     "SSL_CERT_FILE",
@@ -33,6 +34,7 @@ CA_VARS = (
     "GIT_SSL_CAINFO",
     "NODE_EXTRA_CA_CERTS",
 )
+_LABEL = ("--label", f"{BUILT_LABEL}=1")
 _PEM = "-----BEGIN CERTIFICATE-----"
 _USERINFO = re.compile(r"(\w+://)[^/@\s]+@")
 _FROM = re.compile(r"^(\s*FROM\s+)((?:--\S+\s+)*)(\S+)(.*)$", re.IGNORECASE)
@@ -277,7 +279,7 @@ def site_image(host, image: str) -> str:
     if host.run(["docker", "image", "inspect", tag], check=False, capture=True).returncode:
         ctx = _context(host, tag.split("/", 1)[1].replace(":", "-"))
         (ctx / "Dockerfile").write_text(f"FROM {site.image_name(image)}\n{site.layer()}\n")
-        host.run(["docker", "build", *_build_args(site), "-t", tag, ctx])
+        host.run(["docker", "build", *_build_args(site), *_LABEL, "-t", tag, ctx])
     return tag
 
 
@@ -316,11 +318,11 @@ def build_dockerfile(
     ctx = context if site is None else _context(host, re.sub(r"[/:]", "-", tag), context)
     plat += [] if dockerfile == "Dockerfile" else ["-f", ctx / dockerfile]
     if site is None:
-        host.run(["docker", "build", *plat, "-t", tag, ctx])
+        host.run(["docker", "build", *plat, *_LABEL, "-t", tag, ctx])
         return
     path = ctx / dockerfile
     path.write_text(patch_dockerfile(path.read_text(), site))
-    host.run(["docker", "build", *plat, *_build_args(site), "-t", tag, ctx])
+    host.run(["docker", "build", *plat, *_build_args(site), *_LABEL, "-t", tag, ctx])
 
 
 def probe(

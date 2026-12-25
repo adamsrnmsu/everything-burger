@@ -13,6 +13,7 @@
 ./burger run bench           # field-device write cycle at 800 tags; see Limitations
 ./burger run opendss          # bennu #64 batched OpenDSS write; see Limitations
 ./burger install baseline     # put upstream main back into phēnix when done
+./burger clean --dry-run      # the old images and build cache `down` would remove
 ```
 
 The phēnix container's entrypoint reinstalls upstream phenix-apps on every
@@ -155,6 +156,44 @@ and burger warns with the value it overrides. `sync` and `run` take the flag.
   `install`), the apps are gone: run `install` again.
 - `verify` adds a `phenix container` row (the running container is the manifest's image).
 - `down` puts stock phēnix back once no other experiment runs.
+
+## Free disk: old images and build cache
+
+Each commit of a `minimega:` or `phenix:` board is its own image, so they pile up.
+`./burger down` (and so a passing `run`) ends by removing the superseded ones. A failing
+run and `--keep` do not reach `down`, so nothing is cleaned until you run it. By hand:
+
+```bash
+./burger clean --dry-run      # list what would go, change nothing
+./burger clean                # the same cleanup as `down`; exits 1 if docker refused anything
+```
+
+Removed:
+
+- `burger/minimega`, `burger/minimega-base` and `burger/phenix` images of a commit that is
+  not the last one synced on any switchboard, and `burger-site/*` images of an older site file.
+- Untagged images with the label `burger.built`, which burger puts on every image it builds
+  (a rebuild of `burger-bennu-build:22.04` can leave one). Untagged images from before that
+  label are not recognised; `docker image prune` removes those, of every project.
+- Build cache that no build has used for 7 days (168 h). **This cache is shared by every
+  project on the host**: nothing breaks, but another project's next build redoes the steps
+  that were pruned. The dry run lists each record, whichever project it came from.
+
+Kept: any image a container uses, running or stopped; the images of the commits in
+`work/*/manifest.json`, so a board can `install` again without a rebuild (delete
+`work/<switchboard>` of a board you are done with to let its images go); the fixed tags
+`burger-bennu-build:22.04*` and `bennu-verify:22.04-lint`; and everything burger did not
+build, such as `phenix:arm64`, `minimega:arm64` and `minimega:arm64-kvm`. Nothing is
+removed by force. If a manifest cannot be read, nothing is removed.
+
+- burger only sees its own `work/`. With a second checkout or `BURGER_WORK` on the same
+  docker host, a clean in one can remove an image the other built and does not run at that
+  moment; `./burger build <switchboard>` there makes it again.
+- The dated `-pre-<date>` tags from the Lima section below are yours, so they stay. Once
+  you no longer need the rollback: `docker image rm phenix:arm64-pre-<date>`, and the same
+  for the two minimega tags.
+- If the disk is still full, `docker builder prune` empties more of the shared cache.
+- A problem during the cleanup in `down` is a warning; `down` still succeeds.
 
 ## Bring a stale host up to main
 

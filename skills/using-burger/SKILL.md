@@ -26,6 +26,7 @@ say which PR a failure belongs to. `./burger list` shows them all;
 | Re-test after a PR push | `./burger sync <board> && ./burger build <board> && ./burger install <board>`, then `./burger scorch <board> --run N && ./burger verify <board>` while it is still up |
 | Re-test a phēnix app change (mirror, mgmt_tap, sceptre) | apps run at experiment start, so after `install`: `./burger down <board> && ./burger up <board>`, then `scorch` and `verify` |
 | Debug by hand | the step commands in `docs/run-book.md`; `./burger down <board>` when done |
+| Disk filling up | `./burger clean --dry-run`, then `./burger clean` (`down` does it too) |
 | Offline check of a board edit | `./burger check <board>` |
 | Restore upstream apps in phēnix | `./burger install baseline` |
 

@@ -420,7 +420,7 @@ def test_build_marks_minimega_sha(settings, monkeypatch):
     built = [c for c in host.calls if c[:2] == ["docker", "build"] and "-f" in c]
     assert built == [
         ["docker", "build", "-f", str(rd / "minimega" / "docker" / "Dockerfile"),
-         "-t", "burger/minimega:cccccccccccc", str(rd / "minimega")]
+         "--label", "burger.built=1", "-t", "burger/minimega:cccccccccccc", str(rd / "minimega")]
     ]  # fmt: skip
     # the image, not only the commit: a plain and a layered build differ (burger-fr8)
     assert json.loads((rd / "out" / "built.json").read_text())["minimega"] == (

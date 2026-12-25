@@ -117,7 +117,8 @@ def test_build_image_seds_then_points_the_first_from_at_the_boards_minimega(sett
     assert "FROM golang:1.24 AS gobuilder" in text
     assert host.calls[-1] == [
         "docker", "build", "--build-arg", f"PHENIX_COMMIT={SHA}",
-        "-f", str(wt / "docker" / "Dockerfile.burger"), "-t", TAG, str(wt),
+        "-f", str(wt / "docker" / "Dockerfile.burger"),
+        "--label", "burger.built=1", "-t", TAG, str(wt),
     ]  # fmt: skip
 
 
