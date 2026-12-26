@@ -13,7 +13,7 @@ from burger.routes import Route, load_route
 
 _FIELDS = {
     "about", "route", "apps", "bennu", "items", "overrides", "runs", "linux_only", "fdlogs",
-    "services", "minimega", "phenix", "probes",
+    "services", "minimega", "phenix", "probes", "keep", "topologies",
 }  # fmt: skip
 _BENNU_KEYS = {"pr", "prs", "branch", "remote", "install", "pip", "pip_env"}
 _APPS_KEYS = {"prs", "branch", "remote", "contains"}
@@ -48,6 +48,9 @@ class Switchboard:
     phenix: dict | None = None  # like minimega: run on this sceptre-phenix
     phenix_from: str = "board"  # "flag" when --phenix chose it
     probes: list[str] = field(default_factory=list)  # burger.probes run by verify
+    keep: bool = False  # `run` leaves the experiment up after a passing verify, like --keep
+    # sync copies the route's topology directory from here instead of upstream git
+    topologies: str | None = None
 
 
 @dataclass
@@ -201,6 +204,8 @@ def load_switchboard(name: str, settings: Settings) -> Switchboard:
         if not isinstance(doc.get(key) or {}, dict):
             raise BurgerError(f"{path}: {key} must be a mapping, not {doc[key]!r}")
     apps_prs, branch = _apps(path, doc.get("apps") or {})
+    if not isinstance(doc.get("keep", False), bool):
+        raise BurgerError(f"{path}: keep must be true or false, not {doc['keep']!r}")
     return Switchboard(
         name=name,
         about=(doc.get("about") or "").strip(),
@@ -218,7 +223,18 @@ def load_switchboard(name: str, settings: Settings) -> Switchboard:
         fdlogs=_fdlogs(path, doc.get("fdlogs")),
         **pinned,
         probes=probes,
+        keep=doc.get("keep", False),
+        topologies=_topologies(path, doc.get("topologies")),
     )
+
+
+def _topologies(path: Path, spec) -> str | None:
+    """A board's `topologies:`, a directory holding the route's topology directory."""
+    if spec is None:
+        return None
+    if not isinstance(spec, str) or not spec.strip():
+        raise BurgerError(f"{path}: topologies must be a directory path, not {spec!r}")
+    return spec
 
 
 def _pinned(path: Path, key: str, spec) -> dict | None:
@@ -392,6 +408,11 @@ def resolve(
     route = load_route(route_name or board.route, settings)
     refs = [ref for ref, on in board.items.items() if on]
     problems = _name_problems(board, settings, refs)
+    if board.topologies and not route.topology_dir:
+        problems.append(
+            f"topologies: route '{route.name}' brings its own topology files, so there is "
+            "no topology directory to copy"
+        )
     items, validate_only, unset, more = _resolve_items(board, settings, route, linux_only, refs)
     unset = [*board.unset, *route.unset, *unset]
     problems += more

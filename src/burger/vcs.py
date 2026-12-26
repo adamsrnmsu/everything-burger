@@ -189,10 +189,33 @@ def _sync_pinned(host, settings: Settings, rd: Path, key: str, board) -> dict | 
     return {**spec, "sha": _rev(host, repo, ref), "from": getattr(board, f"{key}_from")}
 
 
-def _sync_topologies(host, settings: Settings, rd: Path, topo) -> str | None:
-    """Archive the route's topology directory into rd; the topologies commit it came from."""
+def local_topologies(board, topo: str) -> Path:
+    """The route's topology directory under the board's `topologies:`."""
+    src = Path(board.topologies).expanduser() / topo
+    if not src.is_dir():
+        raise BurgerError(
+            f"switchboard '{board.name}': topologies: no {topo}/ in {board.topologies}"
+        )
+    return src
+
+
+def _copy_topologies(board, rd: Path, topo: str) -> str:
+    """Copy the board's local topology directory into rd; the manifest's record of it."""
+    src = local_topologies(board, topo)
+    shutil.rmtree(rd / topo, ignore_errors=True)
+    # symlinks=False copies what they point at: /phenix/topologies/soap is itself one
+    shutil.copytree(src, rd / topo, symlinks=False)
+    logger.info("topologies: copied {}/ from {} (not upstream git)", topo, src)
+    return f"local:{src.resolve()}"
+
+
+def _sync_topologies(host, settings: Settings, rd: Path, topo, board=None) -> str | None:
+    """Archive the route's topology directory into rd, or copy it from the board's
+    `topologies:`; the topologies commit it came from, or local:<path>."""
     if not topo:  # a site route brings its own topology: nothing to archive
         return None
+    if board is not None and board.topologies:
+        return _copy_topologies(board, rd, topo)
     repo = _ensure_repo(host, settings, "topologies")
     _fetch(host, repo, REPOS["topologies"], [])
     shutil.rmtree(rd / topo, ignore_errors=True)
@@ -234,7 +257,7 @@ def sync(res: Resolved, settings: Settings, host) -> dict:
     man["bennu"] = _sync_bennu(host, settings, rd, attrs, board)
     for key in ("minimega", "phenix"):
         man[key] = _sync_pinned(host, settings, rd, key, board)
-    man["topologies"] = _sync_topologies(host, settings, rd, res.route.topology_dir)
+    man["topologies"] = _sync_topologies(host, settings, rd, res.route.topology_dir, board)
     (rd / "manifest.json").write_text(json.dumps(man, indent=2) + "\n")
     _log_synced(board, man)
     return man

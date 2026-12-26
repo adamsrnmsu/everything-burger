@@ -1,0 +1,19 @@
+name: ignition-soap
+kind: health
+type: ignition-soap
+about: >
+  Keeps soap's Ignition 8.0 gateway, which the route drops, and checks that it
+  is up and polling the RTUs over DNP3. The gateway restores the soap-hil
+  gwbk from the upstream topologies repo at boot; that gwbk's tags still address
+  pre-a17b391 bennu (BO tags as g1v1, BI tags as packed g1v1). On bennu main
+  those tags read Bad until they are remapped (BO to g10v2, BI to g1v2), so this
+  checks the gateway and its DNP3 sessions, not tag quality. Advisory: the
+  gateway's restore and restart can outlast the health settle.
+routes: [soap]
+advisory: true
+requires:
+  keep_nodes: [ignition]
+verify:
+  - port: {host: ignition, port: 8088}
+  # The outstation's side of Ignition's DNP3 session: an established socket on the ics port.
+  - port: {host: "{route.rtus}", port: "{route.ics_port}", state: established}
