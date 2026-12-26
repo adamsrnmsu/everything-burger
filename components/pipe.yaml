@@ -2,6 +2,6 @@ name: pipe
 kind: scorch
 type: pipe
 about: Writes a line into a minimega pipe at start.
-routes: [waterway, soap, site]
+routes: [waterway, soap, site, waterway-arm64]
 stages: [start, cleanup]
 config: {pipe: burger, data: hello-from-burger}

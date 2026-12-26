@@ -116,7 +116,7 @@
           {
             "hostname": "rtu-2",
             "metadata": {
-              "boot": true,
+              "boot": false,
               "interface": {
                 "address": "10.99.0.2/24",
                 "private_key": "pVNuiBZYypoOLri53Z4bB2jPlICxODvPOgqeRxRJiIs="
@@ -204,7 +204,7 @@
                         "wait": true
                       },
                       {
-                        "args": "grep -q 'enable --now wg-quick@wg0' /etc/phenix/startup/wireguard-enable.sh",
+                        "args": "if [ \"False\" = True ]; then grep -q \"enable --now wg-quick@wg0\" /etc/phenix/startup/wireguard-enable.sh; else test ! -e /etc/phenix/startup/wireguard-enable.sh; fi",
                         "type": "exec",
                         "wait": true
                       }

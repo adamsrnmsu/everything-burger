@@ -6,6 +6,8 @@ from burger.loader import load_yaml
 
 ROUTES_DIR = Path(__file__).resolve().parents[2] / "routes"
 _LISTS = ("bennu_nodes", "drop_nodes", "windows_images", "images")
+# {route.<key>}
+_VALUES = ("rtus", "provider", "ics_port", "poll_port", "ics_iface", "wireguard_boot")
 _FIELDS = {
     "topology_dir",
     "files",
@@ -13,7 +15,9 @@ _FIELDS = {
     "rtus",
     "provider",
     "ics_port",
+    "poll_port",
     "ics_iface",
+    "wireguard_boot",
     "image_map",
     "linux_poller",
     "minimega_layer",
@@ -65,7 +69,7 @@ def load_route(name: str, settings: Settings) -> Route:
         topology_dir=doc.get("topology_dir"),
         files=tuple(files) if files else None,
         base=doc.get("base"),
-        values={k: doc[k] for k in ("rtus", "provider", "ics_port", "ics_iface") if k in doc},
+        values={k: doc[k] for k in _VALUES if k in doc},
         image_map=doc.get("image_map") or {},
         linux_poller=bool(doc.get("linux_poller")),
         minimega_layer=doc.get("minimega_layer"),

@@ -410,7 +410,7 @@
                         "wait": true
                       },
                       {
-                        "args": "grep -q 'enable --now wg-quick@wg0' /etc/phenix/startup/wireguard-enable.sh",
+                        "args": "if [ \"True\" = True ]; then grep -q \"enable --now wg-quick@wg0\" /etc/phenix/startup/wireguard-enable.sh; else test ! -e /etc/phenix/startup/wireguard-enable.sh; fi",
                         "type": "exec",
                         "wait": true
                       },
@@ -682,7 +682,7 @@
                   {
                     "configure": [
                       {
-                        "args": "systemctl disable --now snort >/dev/null 2>&1 || true\ncat > /etc/snort/snort.conf <<'CONF'\nconfig checksum_mode: none\npreprocessor perfmonitor: time 5 file /var/log/snort/snort.stats pktcnt 1\noutput alert_full: alert\noutput log_unified2: filename snort.log, limit 128, nostamp\nalert tcp any any -> any 502 (msg:\"burger modbus\"; sid:1000001; rev:1;)\nCONF\n",
+                        "args": "systemctl disable --now snort >/dev/null 2>&1 || true\ncat > /etc/snort/snort.conf <<'CONF'\nconfig checksum_mode: none\npreprocessor perfmonitor: time 5 file /var/log/snort/snort.stats pktcnt 1\noutput alert_full: alert\noutput log_unified2: filename snort.log, limit 128, nostamp\nalert tcp any any -> any 502 (msg:\"burger ics poll\"; sid:1000001; rev:1;)\nCONF\n",
                         "type": "exec",
                         "wait": true
                       }

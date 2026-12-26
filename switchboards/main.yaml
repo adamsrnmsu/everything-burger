@@ -104,7 +104,7 @@ overrides:
           capture: {bridge: phenix, filename: burger-bridge.pcap, filter: "tcp port 502"}
       stop: [{type: stop_capture, capture: {bridge: phenix, convert: true}}]
       vms:
-        - hostname: simulink-provider
+        - hostname: "{route.provider}"
           start:
             - type: start_capture
               capture: {interface: 0, filename: burger-provider.pcap, filter: "not tcp port 502"}
@@ -114,7 +114,7 @@ overrides:
       - files: {glob: "burger-*.pcap", min: 2}
       - files: {glob: "*.jsonl", min: 2}
       - pcap: {glob: "burger-bridge.pcap", tcp_port: 502, min_packets: 10, windows: true}
-  vmstats: {config: {vms: [rtu-1, rtu-2, simulink-provider]}}
+  vmstats: {config: {vms: ["{route.rtus[0]}", "{route.rtus[1]}", "{route.provider}"]}}
   qos: {config: {vms: [{hostname: rtu-2, interface: 0, delay: 20}]}}
 runs:
   # main's normal pipeline, unchanged from the implicit run burger built before

@@ -1,5 +1,6 @@
 import dataclasses
 import json
+import platform
 import subprocess
 
 import pytest
@@ -372,7 +373,7 @@ def test_build_iperf_builds_once_and_caches(settings):
 
     def run(cmd, **kw):
         if cmd[:2] == ["docker", "run"]:
-            (settings.work / "cache" / "iperf3-3.22").write_text("ELF")
+            (settings.work / "cache" / f"iperf3-3.22-{platform.machine()}").write_text("ELF")
         return real(cmd, **kw)
 
     host.run = run
@@ -382,8 +383,9 @@ def test_build_iperf_builds_once_and_caches(settings):
     assert len(runs) == 1
     assert "--enable-static-bin" in runs[0][-1]
     assert "esnet/iperf/archive/refs/tags/3.22.tar.gz" in runs[0][-1]
+    assert f"cp src/iperf3 /out/iperf3-3.22-{platform.machine()} " in runs[0][-1]
     assert (out / "iperf3-3.22").read_text() == "ELF"
-    assert (settings.work / "cache" / "iperf3-3.22").stat().st_mode & 0o111
+    assert (settings.work / "cache" / f"iperf3-3.22-{platform.machine()}").stat().st_mode & 0o111
 
 
 @pytest.mark.parametrize("cache_dir_exists", [False, True])
@@ -401,7 +403,7 @@ def test_build_iperf_creates_the_cache_dir_whatever_exists(settings, tmp_path, c
 
     def run(cmd, **kw):
         if cmd[:2] == ["docker", "run"]:
-            (cache / "iperf3-3.22").write_text("ELF")
+            (cache / f"iperf3-3.22-{platform.machine()}").write_text("ELF")
         return real(cmd, **kw)
 
     host.run = run

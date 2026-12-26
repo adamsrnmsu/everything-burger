@@ -4,5 +4,5 @@ type: mgmt-vlan-alias
 about: >
   Renames the MGMT VLAN to lowercase mgmt in the scenario; the sceptre app
   matches it case-insensitively since #158 (merged).
-routes: [waterway]
+routes: [waterway, waterway-arm64]
 requires: {mgmt_vlan: mgmt}
