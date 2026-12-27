@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from burger import update
+from burger import swap, update
 from burger.cli import main
 from burger.config import BurgerError
 from tests.fakes import FakeHost, StrictHost, watch_loud
@@ -147,7 +147,7 @@ def compose_host(settings, labels=LABELS, **extra):
 
 def test_compose_labels_parsed(settings):
     h = compose_host(settings)
-    assert update.compose_labels(h, "phenix") == {
+    assert swap.compose_labels(h, "phenix") == {
         "dir": "/srv/phenix",
         "files": ["/srv/phenix/a.yml", "/srv/phenix/b.yml"],
         "service": "phenix",
@@ -157,13 +157,13 @@ def test_compose_labels_parsed(settings):
 
 @pytest.mark.parametrize("labels", ["null", "{}", '{"com.docker.compose.service":"x"}'])
 def test_not_compose_managed(settings, labels):
-    assert update.compose_labels(compose_host(settings, labels), "phenix") is None
+    assert swap.compose_labels(compose_host(settings, labels), "phenix") is None
 
 
 def test_containers_pull_and_up_through_compose(settings, lines, monkeypatch):
     h = compose_host(settings)
     h.responses["docker inspect -f {{json .Config.Labels}} " + settings.mm_ctr] = cp("null")
-    monkeypatch.setattr(update.time, "sleep", lambda s: None)
+    monkeypatch.setattr(swap.time, "sleep", lambda s: None)
     rows = run_update(settings, h, lines, ["containers"])
     base = (
         "docker compose -p stack --project-directory /srv/phenix"
@@ -203,7 +203,7 @@ def test_local_build_is_reported_not_rebuilt(settings, lines):
 
 
 def test_running_experiment_refuses_then_force_proceeds(settings, lines, monkeypatch):
-    monkeypatch.setattr(update.time, "sleep", lambda s: None)
+    monkeypatch.setattr(swap.time, "sleep", lambda s: None)
     h = compose_host(settings)
     h.responses[INSPECT + "minimega"] = cp("null")
     h.api_responses["/experiments"] = {"experiments": [{"name": "a", "running": True}]}
@@ -228,7 +228,7 @@ def test_force_skips_the_guard_even_when_the_api_is_down(settings, lines, monkey
     def down(path):
         raise OSError("refused")
 
-    monkeypatch.setattr(update.time, "sleep", lambda s: None)
+    monkeypatch.setattr(swap.time, "sleep", lambda s: None)
     h = compose_host(settings)
     h.responses[INSPECT + "minimega"] = cp("null")
     h.api = down
@@ -250,7 +250,7 @@ def test_api_error_status_is_not_read_as_no_experiments(settings, lines):
 
 def test_project_name_is_left_out_when_the_label_is_missing():
     c = {"dir": "/d", "files": ["/d/a.yml"], "service": "s", "project": None}
-    assert update._compose(c)[:3] == ["docker", "compose", "--project-directory"]
+    assert swap.compose(c)[:3] == ["docker", "compose", "--project-directory"]
 
 
 # --- apps layer ---
@@ -491,8 +491,8 @@ def test_bennu_never_deletes_a_leftover_image(settings, lines, images, monkeypat
 
 
 def test_compose_labels_drop_burgers_override(settings):
-    labels = LABELS.replace("/srv/phenix/b.yml", str(update.burger_override(settings)))
-    c = update.compose_labels(compose_host(settings, labels), "phenix")
+    labels = LABELS.replace("/srv/phenix/b.yml", str(swap.burger_override(settings)))
+    c = swap.compose_labels(compose_host(settings, labels), "phenix")
     assert c["files"] == ["/srv/phenix/a.yml"]
 
 
@@ -589,10 +589,10 @@ def test_wait_phenix_keeps_polling_until_the_deadline():
             return enforce_(res, cmd, check, capture)
 
     h = Slow()
-    update.wait_phenix(h, 100, Clock())  # fails three polls, then answers
+    swap.wait_phenix(h, 100, Clock())  # fails three polls, then answers
     assert len(h.calls) == 8
     with pytest.raises(BurgerError, match="not answering 20s"):
-        update.wait_phenix(StrictHost({"docker exec phenix phenix": cp(rc=1)}), 20, Clock())
+        swap.wait_phenix(StrictHost({"docker exec phenix phenix": cp(rc=1)}), 20, Clock())
 
 
 def enforce_(res, cmd, check, capture):
@@ -612,7 +612,7 @@ def enforce_(res, cmd, check, capture):
 def test_compose_labels_need_all_three_facts(settings, missing):
     labels = json.loads(LABELS)
     del labels[missing.strip('"')]
-    assert update.compose_labels(compose_host(settings, json.dumps(labels)), "phenix") is None
+    assert swap.compose_labels(compose_host(settings, json.dumps(labels)), "phenix") is None
 
 
 @pytest.mark.parametrize("parent", ["fresh/nested", "."])
@@ -620,7 +620,7 @@ def test_recreate_writes_the_override_even_when_its_directory_exists(settings, t
     h = compose_host(settings)
     override = tmp_path / parent / "compose.override.yml"
     (tmp_path / parent).mkdir(parents=True, exist_ok=True)
-    update.recreate(h, "phenix", override, {"image": "x"})
+    swap.recreate(h, "phenix", override, {"image": "x"})
     assert "image: x" in override.read_text()
     up = next(c for c in h.calls if "up" in c)
     assert up[up.index(str(override)) - 1] == "-f"
@@ -628,7 +628,7 @@ def test_recreate_writes_the_override_even_when_its_directory_exists(settings, t
 
 def test_recreate_makes_the_missing_override_directory(settings, tmp_path):
     override = tmp_path / "a" / "b" / "compose.override.yml"
-    update.recreate(compose_host(settings), "phenix", override, {"image": "x"})
+    swap.recreate(compose_host(settings), "phenix", override, {"image": "x"})
     assert override.is_file()
 
 
@@ -913,7 +913,7 @@ def test_wait_phenix_polls_again_at_the_deadline_itself():
             self.calls.append(cmd)
             return enforce_(res, cmd, check, capture)
 
-    update.wait_phenix(Late(), 20, Clock())
+    swap.wait_phenix(Late(), 20, Clock())
 
 
 def test_dry_put_says_where_it_would_copy(settings):
@@ -934,11 +934,11 @@ def test_main_board_is_not_linux_only(settings):
 def test_polling_phenix_prints_nothing_to_the_terminal():
     h = StrictHost({"docker exec phenix phenix": cp("v1\n")})
     loud = watch_loud(h)
-    update.wait_phenix(h, 20)
+    swap.wait_phenix(h, 20)
     assert h.calls and loud == []
 
 
 def test_container_labels_reads_the_json_and_an_unknown_container_has_none():
     ok = StrictHost({"docker inspect": cp('{"a": "b"}\n')})
-    assert update.container_labels(ok, "x") == {"a": "b"}
-    assert update.container_labels(StrictHost({"docker inspect": cp(rc=1)}), "x") == {}
+    assert swap.container_labels(ok, "x") == {"a": "b"}
+    assert swap.container_labels(StrictHost({"docker inspect": cp(rc=1)}), "x") == {}

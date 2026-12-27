@@ -8,20 +8,17 @@ import shlex
 import shutil
 import subprocess
 import sys
-import time
-import urllib.error
 from dataclasses import dataclass, field
-from pathlib import Path
 
-import yaml
 from loguru import logger
 from rich.table import Table
 from rich.text import Text
 
-from burger import experiment, minimega, vcs  # minimega imports this: use it at call time
+from burger import experiment, minimega, vcs
 from burger.bennu import build_bennu
 from burger.config import REPOS, BurgerError, Settings
 from burger.site import redact
+from burger.swap import compose, compose_labels, running_experiments, wait_phenix
 from burger.switchboard import Resolved, Switchboard, resolve
 
 IMAGES_REPO = "https://github.com/sandialabs/sceptre-phenix-images.git"
@@ -119,21 +116,6 @@ def update_burger(ctx: Ctx, remaining: list[str]) -> None:
         os.execv(root / "burger", argv)
 
 
-def running_experiments(host, hint: str = "") -> list[str]:
-    """Names of the running experiments. `hint` ends the error when they cannot be listed:
-    what else the caller's command offers (update's --force; install, up and down have none)."""
-    try:
-        data = host.api("/experiments")
-    except (OSError, urllib.error.URLError) as e:
-        raise BurgerError(f"cannot list phēnix experiments ({e}); fix BURGER_API{hint}") from None
-    if data is None:  # Host.api turns HTTP 400/404/500 into None
-        raise BurgerError(
-            f"phēnix answered the experiments request with an error; check the phēnix API{hint}"
-        )
-    exps = data.get("experiments") if isinstance(data, dict) else data
-    return [e["name"] for e in exps or [] if e.get("running")]
-
-
 def guard_experiments(ctx: Ctx, what: str) -> None:
     if ctx.force:  # also when the API is unreachable, which is how a stale host looks
         return
@@ -145,77 +127,6 @@ def guard_experiments(ctx: Ctx, what: str) -> None:
         )
 
 
-def wait_phenix(host, timeout: int, clock=time) -> None:
-    """Poll `phenix version` and `phenix mm version` until both answer."""
-    deadline = clock.time() + timeout
-    while True:
-        cmds = (("version",), ("mm", "version"))
-        if all(host.phenix(*c, check=False, capture=True).returncode == 0 for c in cmds):
-            return
-        if clock.time() > deadline:
-            raise BurgerError(f"phenix and minimega not answering {timeout}s after the update")
-        clock.sleep(5)
-
-
-OVERRIDE = "minimega/compose.override.yml"
-OVERRIDES = (OVERRIDE, "phenix/compose.override.yml")  # one per service burger swaps
-
-
-def burger_override(s: Settings, service: str = "minimega") -> Path:
-    """The compose file burger adds to run its own minimega (or phenix) image. One file per
-    service: each swap writes its own, so neither overwrites the other's."""
-    return s.work / service / "compose.override.yml"
-
-
-def container_labels(host, name: str) -> dict:
-    cmd = ["docker", "inspect", "-f", "{{json .Config.Labels}}", name]
-    res = host.run(cmd, check=False, capture=True)
-    return (json.loads(res.stdout.strip() or "null") if res.returncode == 0 else None) or {}
-
-
-def compose_labels(host, name: str) -> dict | None:
-    """The compose project facts of a container, None when compose does not manage it.
-    The files are the project's own: burger's minimega override is left out, so a
-    command built from them puts the stock service back."""
-    labels = container_labels(host, name)
-    wd = labels.get("com.docker.compose.project.working_dir")
-    files = labels.get("com.docker.compose.project.config_files")
-    svc = labels.get("com.docker.compose.service")
-    if not (wd and files and svc):
-        return None
-    project = labels.get("com.docker.compose.project")
-    # by name, not by this checkout's path: another checkout or BURGER_WORK may have swapped
-    own = [f for f in files.split(",") if not f.endswith(tuple(f"/{o}" for o in OVERRIDES))]
-    return {"dir": wd, "files": own, "service": svc, "project": project}
-
-
-def recreate(host, ctr: str, override: Path, service: dict | None, timeout: int = 180) -> None:
-    """Recreate the compose service of container `ctr`, with `service` (image, labels) from
-    the `override` file, or stock for None. Burger's swaps of minimega and phēnix share this."""
-    c = compose_labels(host, ctr)
-    if c is None:
-        raise BurgerError(
-            f"container '{ctr}' is not managed by docker compose; it must run under "
-            "docker compose for burger to swap its image"
-        )
-    extra = []
-    if service:
-        override.parent.mkdir(parents=True, exist_ok=True)
-        override.write_text(yaml.safe_dump({"services": {c["service"]: service}}))
-        extra = ["-f", override]
-    # c's files never include burger's overrides, so without `extra` this is the stock service
-    host.run([*_compose(c), *extra, "up", "-d", "--no-deps", "--force-recreate", c["service"]])
-    wait_phenix(host, timeout)
-
-
-def _compose(c: dict) -> list[str]:
-    """`docker compose` aimed at the project the container belongs to, whatever it was
-    started with (-p, COMPOSE_PROJECT_NAME): else compose derives a name and duplicates it."""
-    cmd = ["docker", "compose", *(["-p", c["project"]] if c["project"] else [])]
-    cmd += ["--project-directory", c["dir"]]
-    return cmd + [a for f in c["files"] for a in ("-f", f)]
-
-
 def _image_id(host, name: str) -> str:
     out = _out(host, "docker", "inspect", "-f", "{{.Image}}", name)
     return out.removeprefix("sha256:")[:12] or "?"
@@ -223,7 +134,7 @@ def _image_id(host, name: str) -> str:
 
 def _local_build(host, c: dict) -> bool:
     """A service with a build context and no image name is built here, not pulled."""
-    res = host.run([*_compose(c), "config", "--format", "json"], check=False, capture=True)
+    res = host.run([*compose(c), "config", "--format", "json"], check=False, capture=True)
     try:
         svc = json.loads(res.stdout)["services"][c["service"]]
     except (ValueError, KeyError, TypeError):
@@ -248,7 +159,7 @@ def update_container(ctx: Ctx, name: str) -> bool:
     if _local_build(host, c):
         ctx.report(name, _image_id(host, name), "-", "built from a local context; not rebuilt")
         return False
-    base = _compose(c)
+    base = compose(c)
     before = _image_id(host, name)
     host.run([*base, "pull", c["service"]])
     # --no-deps: minimega is handled as its own container, not as phenix's dependency
@@ -269,7 +180,7 @@ def update_containers(ctx: Ctx, timeout: int = 180) -> None:
 
     def stock_py():
         if minimega.running_sha(ctx.host, ctx.s) is None:  # else it was not recreated
-            minimega._install_py(ctx.host, ctx.s)
+            minimega.install_py(ctx.host, ctx.s)
             ctx.say("minimega.py in phēnix: back on the stock minimega container's copy")
 
     touched = [update_container(ctx, n) for n in names]

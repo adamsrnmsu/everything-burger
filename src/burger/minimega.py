@@ -6,14 +6,11 @@ from pathlib import Path
 
 from loguru import logger
 
-from burger import _swap as _swap_mod
-from burger import update  # update imports experiment, which imports this: use it at call time
 from burger.checks import Row
 from burger.config import BurgerError, Settings
-from burger.site import build_dockerfile, retarget_first_from
+from burger.site import build_dockerfile, image_exists, retarget_first_from
+from burger.swap import Swap, short
 
-LABEL = "burger.minimega"  # on the minimega container burger swapped in: the commit it runs
-IMAGE_LABEL = "burger.minimega.image"  # and the image tag, which also says whether it is layered
 LIB = "/opt/minimega/lib"  # minimega.py in the minimega image; the phēnix image installs it
 # Run where phēnix runs: the sha256 of the minimega.py its Python imports.
 PY_FILE = "import minimega; print(minimega.__file__)"
@@ -38,10 +35,6 @@ def _layer_hash(src: Path) -> str:
         if p.is_file() and not {"tmp", ".git"} & set(rel.parts):
             h.update(f"{rel}\0".encode() + p.read_bytes() + b"\0")
     return h.hexdigest()[:8]
-
-
-def _built(host, tag: str) -> bool:
-    return host.run(["docker", "image", "inspect", tag], check=False, capture=True).returncode == 0
 
 
 def _build_layer(host, src: Path, base: str, tag: str) -> None:
@@ -72,34 +65,18 @@ def build_image(host, wt: Path, sha: str, layer: str | None = None) -> str:
     its directory with its first FROM pointed at the PR build."""
     src = _layer_file(layer)
     tag = image_tag(sha, _layer_hash(src) if src else None)
-    if _built(host, tag):
+    if image_exists(host, tag):
         logger.info("minimega image {} already built", tag)
         return tag
     base = f"burger/minimega-base:{sha[:12]}" if src else tag
-    if not (src and _built(host, base)):
+    if not (src and image_exists(host, base)):
         build_dockerfile(host, wt, base, dockerfile="docker/Dockerfile")
     if src:
         _build_layer(host, src, base, tag)
     return tag
 
 
-def running_sha(host, s: Settings) -> str | None:
-    """The commit of burger's minimega in the running container, None on stock minimega."""
-    if not s.mm_ctr:
-        return None
-    return update.container_labels(host, s.mm_ctr).get(LABEL)
-
-
-def running_image(host, s: Settings) -> str | None:
-    """The tag of burger's minimega in the running container, None on stock minimega.
-    A swap from before IMAGE_LABEL ran the plain build of its commit."""
-    if not s.mm_ctr:
-        return None
-    got = update.container_labels(host, s.mm_ctr)
-    return got.get(IMAGE_LABEL) or (image_tag(got[LABEL]) if got.get(LABEL) else None)
-
-
-def _install_py(host, s: Settings) -> None:
+def install_py(host, s: Settings) -> None:
     """Copy the running minimega container's minimega.py over the one phēnix imports.
     A file copy, not pip: minimega's lib needs setuptools>=77 to build, the phēnix image
     (ubuntu 24.04) has 68, and it has no index to fetch a newer one."""
@@ -115,54 +92,17 @@ def _install_py(host, s: Settings) -> None:
     host.put(local, where)
 
 
-def _recreate(
-    host, s: Settings, sha: str | None, image: str | None = None, timeout: int = 180
-) -> None:
-    """Recreate the compose minimega service: on burger's `image` of `sha`, or stock for None.
-    This kills every VM, so the callers check that no experiment runs."""
-    service = None
-    if sha:
-        image = image or image_tag(sha)
-        service = {
-            "image": image,
-            "pull_policy": "never",
-            "labels": {LABEL: sha, IMAGE_LABEL: image},
-        }
-    update.recreate(host, s.mm_ctr, update.burger_override(s), service, timeout)
-    if not sha and running_sha(host, s):  # the override came back: its path did not match
-        raise BurgerError(
-            f"minimega container '{s.mm_ctr}' still runs burger's build after the restore; "
-            "recreate it from the project's own compose files by hand"
-        )
-    _install_py(host, s)
-
-
-def _swap() -> _swap_mod.Swap:
-    return _swap_mod.Swap(
-        "minimega",
-        "minimega",
-        "BURGER_MINIMEGA_CONTAINER",
-        "would kill their VMs",
-        lambda s: s.mm_ctr,
-        image_tag,
-        running_sha,
-        running_image,
-        _recreate,
-        _install_py,  # a recreated phēnix container has the stock minimega.py
-    )
-
-
-# Make the running minimega the one the board wants: burger's build `image` of commit
-# `want` (default its plain build), or stock for None (which also undoes a swap a killed run
-# left behind). The image, not only the commit, must match: a plain and a layered build of
-# one commit are different minimegas (burger-fr8).
-def ensure(host, s: Settings, want: str | None, image: str | None = None) -> None:
-    _swap_mod.ensure(_swap(), host, s, want, image)
-
-
-# Put stock minimega back after a board that swapped it, unless VMs still need it.
-def restore(host, s: Settings) -> None:
-    _swap_mod.restore(_swap(), host, s)
+SWAP = Swap(
+    "minimega",
+    "minimega",
+    "BURGER_MINIMEGA_CONTAINER",
+    "would kill their VMs",
+    lambda s: s.mm_ctr,
+    image_tag,
+    install_py,  # also on a match: a recreated phēnix container has the stock minimega.py
+)
+ensure, restore = SWAP.ensure, SWAP.restore
+running_sha, running_image = SWAP.running_sha, SWAP.running_image
 
 
 def _container_reason(host, s: Settings, mm: dict, board: str) -> str:
@@ -175,8 +115,8 @@ def _container_reason(host, s: Settings, mm: dict, board: str) -> str:
         )
     if mm.get("image") and running_image(host, s) != mm["image"]:  # layered or not
         return (
-            f"the container runs {_swap_mod._short(running_image(host, s))}, "
-            f"want {_swap_mod._short(mm['image'])}; burger install {board}"
+            f"the container runs {short(running_image(host, s))}, "
+            f"want {short(mm['image'])}; burger install {board}"
         )
     return ""
 

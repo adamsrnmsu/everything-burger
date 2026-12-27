@@ -7,7 +7,7 @@ import pytest
 import yaml
 from loguru import logger
 
-from burger import cli, experiment, minimega, update
+from burger import cli, experiment, minimega, swap, update
 from burger.config import BurgerError
 from tests.conftest import MAN, res
 from tests.fakes import FakeHost, StrictHost, watch_loud
@@ -117,14 +117,14 @@ def labels(settings, sha=None, work=None, image=None):
     `image` is the tag the swap ran, absent on swaps from before burger-fr8."""
     files = "/srv/phenix/a.yml"
     if sha:
-        files += f",{work or settings.work}/{update.OVERRIDE}"
+        files += f",{work or settings.work}/{swap.OVERRIDE}"
     got = {
         "com.docker.compose.project.working_dir": "/srv/phenix",
         "com.docker.compose.project.config_files": files,
         "com.docker.compose.service": "minimega",
         "com.docker.compose.project": "stack",
         **({"burger.minimega": sha} if sha else {}),
-        **({minimega.IMAGE_LABEL: image} if image else {}),
+        **({minimega.SWAP.image_label: image} if image else {}),
     }
     return cp(json.dumps(got))
 
@@ -139,12 +139,14 @@ class MmHost(FakeHost):
         got = super().run(cmd, check, capture, **kw)
         line = " ".join(str(c) for c in cmd)
         if line.startswith("docker compose") and " up " in line and not self.sticky:
-            override = next((c for c in cmd if str(c).endswith(update.OVERRIDE)), None)
+            override = next((c for c in cmd if str(c).endswith(swap.OVERRIDE)), None)
             got_labels = yaml.safe_load(open(override))["services"]["minimega"]["labels"] if (
                 override
             ) else {}  # fmt: skip
             self.responses[INSPECT] = labels(
-                self.s, got_labels.get(minimega.LABEL), image=got_labels.get(minimega.IMAGE_LABEL)
+                self.s,
+                got_labels.get(minimega.SWAP.sha_label),
+                image=got_labels.get(minimega.SWAP.image_label),
             )
         return got
 
@@ -172,14 +174,14 @@ def joined(host):
 def test_swap_recreates_minimega_with_the_override(settings):
     host = mm_host(settings)
     minimega.ensure(host, settings, SHA)
-    override = update.burger_override(settings)
+    override = swap.burger_override(settings)
     assert override == settings.work / "minimega" / "compose.override.yml"
     assert yaml.safe_load(override.read_text()) == {
         "services": {
             "minimega": {
                 "image": TAG,
                 "pull_policy": "never",
-                "labels": {"burger.minimega": SHA, minimega.IMAGE_LABEL: TAG},
+                "labels": {"burger.minimega": SHA, minimega.SWAP.image_label: TAG},
             }
         }
     }
@@ -197,7 +199,7 @@ def test_swap_recreates_minimega_with_the_override(settings):
 def test_swap_to_another_sha_names_the_override_once(settings):
     host = mm_host(settings, "d" * 40)
     minimega.ensure(host, settings, SHA)
-    assert f"{BASE} -f {update.burger_override(settings)} {UP}" in joined(host)
+    assert f"{BASE} -f {swap.burger_override(settings)} {UP}" in joined(host)
 
 
 def test_same_sha_is_a_no_op_even_while_up(settings):
@@ -213,7 +215,7 @@ def test_a_plain_build_running_is_swapped_for_the_layered_build_of_the_same_sha(
     layered = TAG + "-0123abcd"
     host = mm_host(settings, SHA)  # a swap from before burger-fr8: no image label, plain TAG
     minimega.ensure(host, settings, SHA, layered)
-    override = yaml.safe_load(update.burger_override(settings).read_text())
+    override = yaml.safe_load(swap.burger_override(settings).read_text())
     assert override["services"]["minimega"]["image"] == layered
     assert minimega.running_image(host, settings) == layered
 
@@ -313,7 +315,7 @@ def test_install_swaps_after_the_apps(settings):
     experiment.install(res(settings), settings, host)
     calls = joined(host)
     marker = next(i for i, c in enumerate(calls) if "installed.json" in c)
-    assert marker < calls.index(f"{BASE} -f {update.burger_override(settings)} {UP}")
+    assert marker < calls.index(f"{BASE} -f {swap.burger_override(settings)} {UP}")
 
 
 def test_up_puts_the_boards_minimega_back_after_a_down(settings, monkeypatch):
@@ -325,10 +327,10 @@ def test_up_puts_the_boards_minimega_back_after_a_down(settings, monkeypatch):
     host = mm_host(settings)
     experiment.up(res(settings), settings, host, 1)
     calls = joined(host)
-    swap = calls.index(f"{BASE} -f {update.burger_override(settings)} {UP}")
+    swapped = calls.index(f"{BASE} -f {swap.burger_override(settings)} {UP}")
     # before miniccc is copied out, so the VMs get the swapped minimega's miniccc
-    assert swap < next(i for i, c in enumerate(calls) if "/opt/minimega/bin/miniccc" in c)
-    assert swap < next(i for i, c in enumerate(calls) if "experiment start" in c)
+    assert swapped < next(i for i, c in enumerate(calls) if "/opt/minimega/bin/miniccc" in c)
+    assert swapped < next(i for i, c in enumerate(calls) if "experiment start" in c)
 
 
 def test_down_command_restores_stock(settings, monkeypatch):
@@ -380,7 +382,7 @@ def update_containers(settings, host, dry=False):
 
 
 def test_update_containers_puts_stock_minimega_py_back(settings, monkeypatch):
-    monkeypatch.setattr(update.time, "sleep", lambda s: None)
+    monkeypatch.setattr(swap.time, "sleep", lambda s: None)
     host = mm_host(settings, SHA)
     update_containers(settings, host)
     calls = joined(host)
@@ -457,7 +459,7 @@ def test_py_reason_survives_unreadable_hashes_and_names_what_each_side_has(setti
 def test_install_py_makes_missing_work_directories_before_copying_into_them(settings, tmp_path):
     deep = dataclasses.replace(settings, work=tmp_path / "not" / "yet")
     host = mm_host(deep, cls=StrictMmHost)
-    minimega._install_py(host, deep)
+    minimega.install_py(host, deep)
     assert (deep.work / "minimega").is_dir()
     assert any(f"phenix:{PY_AT}" in c for c in joined(host))
 
