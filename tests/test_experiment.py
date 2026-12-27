@@ -99,8 +99,8 @@ def test_scorch_settle_is_a_hard_cap(settings, monkeypatch):
 
     scorch(r, settings, host, None, 1000, clock=FakeTime)
     # the clock starts when the first attempt ends (300): deadline 1300; a
-    # fourth attempt at 1080 would end at 1380, so three fit
-    assert attempts == [0, 360, 720]
+    # fifth attempt at 1280 would end at 1580, so four fit
+    assert attempts == [0, 320, 640, 960]
     assert clock["now"] <= 1300
 
     attempts.clear()
@@ -347,7 +347,7 @@ def test_retry_lines_and_one_line_final_failure(settings, monkeypatch, messages)
     scorch(res(settings), settings, Loud(settings=settings), None, 400, clock=clock)
     retries = [m for lvl, m in messages if "not healthy yet" in m]
     assert "attempt 1" in retries[0] and "settle 400 s left" in retries[0]
-    assert "~2 more attempt(s)" in retries[0]  # 400 // (60 + 100)
+    assert "~3 more attempt(s)" in retries[0]  # 400 // (20 + 100)
     final = [m for lvl, m in messages if lvl == "WARNING" and "failed:" in m]
     # one line on the final failure, pointing at the attempt log; the output is not dumped
     assert len(final) == 1 and "run-0-attempt-" in final[0] and "out-text" not in final[0]
@@ -745,15 +745,15 @@ def test_scorch_retries_when_another_attempt_just_fits(settings, monkeypatch, me
                 clock.now += 100
             return super().run(cmd, **kw)
 
-    # deadline = 100 + 160; at 100 an attempt (60 + 100) ends exactly on it: it still runs
-    scorch(res(settings), settings, Slow(settings=settings), None, 160, clock=clock)
-    assert starts == [0, 160]
+    # deadline = 100 + 120; at 100 an attempt (20 + 100) ends exactly on it: it still runs
+    scorch(res(settings), settings, Slow(settings=settings), None, 120, clock=clock)
+    assert starts == [0, 120]
     running = [m for _, m in messages if "running SCORCH" in m]
     assert running == [
         "run 0 (health) attempt 1: running SCORCH",
         "run 0 (health) attempt 2: running SCORCH",
     ]
-    assert any("settle 160 s left, ~1 more" in m for _, m in messages)
+    assert any("settle 120 s left, ~1 more" in m for _, m in messages)
 
 
 def test_non_health_run_gets_one_shot(settings, monkeypatch):
@@ -827,7 +827,13 @@ def test_build_mounts_the_go_source_and_out(settings, monkeypatch):
     experiment.build(res(settings), settings, host)
     (call,) = [c for c in host.calls if c[:2] == ["docker", "run"] and "go" in c]
     mounts = [call[i + 1] for i, a in enumerate(call) if a == "-v"]
-    assert mounts == [f"{rd / 'apps' / 'src' / 'go'}:/src", f"{rd / 'out'}:/out"]
+    cache = settings.work / "cache" / "go"
+    assert mounts == [
+        f"{rd / 'apps' / 'src' / 'go'}:/src",
+        f"{rd / 'out'}:/out",
+        f"{cache}:/cache",
+    ]
+    assert cache.is_dir()  # made by burger, so the container's -u uid can write to it
 
 
 def _vm(cpus, dnb=False):

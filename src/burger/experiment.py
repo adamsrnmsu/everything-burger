@@ -103,12 +103,14 @@ def build(res: Resolved, settings: Settings, host) -> None:
     # Go mirror app: static binary.
     go_image = site_image(host, "golang:1.24")
     go_src = rd / "apps" / "src" / "go"
+    go_cache = settings.work / "cache" / "go"  # packages and modules, shared by every board
+    go_cache.mkdir(parents=True, exist_ok=True)  # else docker makes it, owned by root
     host.run(
         [
             "docker", "run", "--rm", "-u", uid,
-            "-v", f"{go_src}:/src", "-v", f"{out}:/out",
-            "-w", "/src", "-e", "CGO_ENABLED=0", "-e", "GOCACHE=/tmp/gocache",
-            "-e", "GOPATH=/tmp/gopath", "-e", "GOFLAGS=-buildvcs=false", go_image,
+            "-v", f"{go_src}:/src", "-v", f"{out}:/out", "-v", f"{go_cache}:/cache",
+            "-w", "/src", "-e", "CGO_ENABLED=0", "-e", "GOCACHE=/cache/build",
+            "-e", "GOPATH=/cache/path", "-e", "GOFLAGS=-buildvcs=false -modcacherw", go_image,
             "go", "build", "-o", "/out/phenix-app-mirror", "./cmd/phenix-app-mirror",
         ]
     )  # fmt: skip
@@ -597,6 +599,9 @@ def _check_busy(exp: str, busy: int) -> None:
         raise BurgerError(f"SCORCH on {exp} still busy after 10 min")
 
 
+HEALTH_WAIT = 20  # seconds between two health attempts
+
+
 def _scorch_run(res, settings, host, runs, i, judge, settle, clock, first_cap) -> None:
     """Run i of the scorch: health retries until healthy or --settle runs out."""
     exp, run = res.board.exp, runs[i]
@@ -640,24 +645,25 @@ def _scorch_run(res, settings, host, runs, i, judge, settle, clock, first_cap) -
             # Hard cap: retry only if another attempt like this one ends before the deadline.
             now = clock.time()
             length = now - began
-            if now + 60 + length > deadline:
+            if now + HEALTH_WAIT + length > deadline:
                 dst = board_dir(settings, res.board.name) / "results" / f"run-{i}"
                 why = _describe_failure(failed[0], collect_status(dst, since))
                 _log_gave_up(health, i, attempt, failed, log, why)
                 return
-            left = deadline - now  # >= 60 here: the cap check above returned otherwise
+            left = deadline - now  # >= HEALTH_WAIT here: the cap check above returned otherwise
             say(
                 "run {} ({}) attempt {} not healthy yet: {}; settle {} s left, ~{} more "
-                "attempt(s) fit; retrying in 60 s (output: {})",
+                "attempt(s) fit; retrying in {} s (output: {})",
                 i,
                 run.get("name"),
                 attempt,
                 failed[0][4],
                 int(left),
-                int(left // (60 + length)),
+                int(left // (HEALTH_WAIT + length)),
+                HEALTH_WAIT,
                 log,
             )
-            clock.sleep(60)
+            clock.sleep(HEALTH_WAIT)
 
 
 def _with_captures(host, settings, res, runs, run, run_one) -> None:
