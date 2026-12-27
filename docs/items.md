@@ -156,4 +156,4 @@ is `bennu-<UTC date>`; `@timestamp` is within 120 s of UTC now; an alert-first m
 window keeps its other points; an alert after the window is ingested; the provider's own stream
 lands; memory stops growing under a `BURGER_GT_POINTS` (300000) point flood at `BURGER_GT_RATE`
 (10000 points/s) while Elasticsearch is cut off; the 10 points published as the outage began arrive
-once it ends; a fresh point lands after recovery. The `gt`, `gt-es8` and `gt-stock` boards run it.
+once it ends; a fresh point lands after recovery. The `gt` board runs it.

@@ -19,7 +19,7 @@ about: >
   and retried must leave exactly 1500 documents (bennu #89, a deterministic _id); at the end
   SIGTERM must exit 0 with no traceback (bennu #87). The monitor and the script run with LD_LIBRARY_PATH=/usr/local/lib
   (bennu's draft libzmq; the board builds a draft pyzmq for it). Stock bennu fails the first check and runs none of the rest;
-  with #85 alone (the gt-es8 board) the monitor runs and fails the UTC, rate-limit,
+  with #85 alone the monitor runs and fails the UTC, rate-limit,
   memory and retry checks. Bounded: the flood is capped at about 5 minutes.
 routes: [waterway-arm64]
 stages: [start]

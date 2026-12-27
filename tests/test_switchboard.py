@@ -87,7 +87,7 @@ def test_experiment_name_too_long(settings):
 @pytest.mark.usefixtures("site_env")
 def test_every_switchboard_resolves(settings):
     names = all_switchboards(settings)
-    assert len(names) == 57
+    assert len(names) == 52
     for name in names:
         resolve(load_switchboard(name, settings), settings)
 
@@ -234,13 +234,10 @@ def test_pip_env_reaches_the_gt_board(settings):
     assert b.bennu["pip_env"]["ZMQ_DRAFT_API"] == "1" and "pyzmq==27.2.0" in b.bennu["pip"]
 
 
-def test_gt_boards_merge_bennu_prs_and_start_elasticsearch(settings):
+def test_gt_board_merges_bennu_prs_and_starts_elasticsearch(settings):
     gt = load_switchboard("gt", settings)
     assert gt.bennu["prs"] == [84, 85, 86, 87, 88, 89] and "branch" not in gt.bennu
-    assert load_switchboard("gt-84-86", settings).bennu["prs"] == [84, 85, 86]
-    assert load_switchboard("gt-es8", settings).bennu["prs"] == [85]
-    for n in ("gt", "gt-84-86", "gt-es8", "gt-stock"):
-        assert load_switchboard(n, settings).services == ["groundtruth-es"]
+    assert gt.services == ["groundtruth-es"]
 
 
 def test_minimega_pr_and_branch_parse(settings, tmp_path):

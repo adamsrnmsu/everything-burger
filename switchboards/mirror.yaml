@@ -4,8 +4,7 @@
 # and hands ebwes-mirror the same subnet; #227 counts stored ones and must move it to .172. The
 # mirror-subnet probe checks the app's status, the GRE port in OVS, the monitor's address and
 # that no other stored experiment shares the subnet; apps/mirror checks GRE reaches the monitor.
-# mirstock is the same board on main and fails by design. When #227 merges, drop this board
-# and add the decoy service to `main`.
+# #227 is merged: drop this board once `main` runs the decoy service.
 about: "#227 mirror subnet per experiment: a stored decoy holds .171, ebwes-mirror must not"
 route: waterway-arm64
 apps: {prs: [227]}

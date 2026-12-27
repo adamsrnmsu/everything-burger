@@ -28,4 +28,4 @@ The words burger uses, as the code uses them.
 
 **bennu**: sceptre-bennu, the RTU and field-device software of the waterway, soap and mitm ranges. The board key `bennu:` names a bennu source to build; a route's `bennu_nodes` are the VMs that get that build; `burger bennu-check` runs bennu's own test harness. A range need not run bennu at all.
 
-**scripts/ and rig/**: `scripts/` holds the repository's own tooling (`docs_hooks.py`, `regen_goldens.py`, `mutate-changed.sh`, `build-goart.sh`). `rig/` holds what runs on the phēnix host: a board's host **services** (`services: [kafka]` runs `rig/kafka.sh start` on `up` and `stop` on `down`) and the scripts that run sets of boards (`run-pending.sh`, `groundtruth-run.sh`). `assets/` holds files staged into VMs.
+**scripts/ and rig/**: `scripts/` holds the repository's own tooling (`docs_hooks.py`, `regen_goldens.py`, `mutate-changed.sh`, `build-goart.sh`). `rig/` holds what runs on the phēnix host: a board's host **services** (`services: [kafka]` runs `rig/kafka.sh start` on `up` and `stop` on `down`) and the script that runs a set of boards (`run-pending.sh`). `assets/` holds files staged into VMs.
