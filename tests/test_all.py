@@ -45,6 +45,7 @@ def verify_lists():
                 yield f"board {name} {ref}", load_item(ref, ROOT_SETTINGS), over["verify"]
 
 
+ENABLED = {n for b in BOARDS for n, v in load_switchboard(b, ROOT_SETTINGS).items.items() if v}
 VERIFY = [pytest.param(w, i, v, id=w) for w, i, v in verify_lists()]
 
 
@@ -117,8 +118,7 @@ def test_item_has_about(ref):
 
 @pytest.mark.parametrize("ref", [r for r, i in ITEMS.items() if i.routes], ids=str)
 def test_routed_item_is_on_in_some_board(ref):
-    on = {n for b in BOARDS for n, v in load_switchboard(b, ROOT_SETTINGS).items.items() if v}
-    assert ref in on or ref in ORPHANS
+    assert ref in ENABLED or ref in ORPHANS
 
 
 @pytest.mark.parametrize("linux_only", [False, True])

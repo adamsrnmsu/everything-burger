@@ -57,7 +57,6 @@ class Requires:
     monitor: bool
     attacker: bool
     traffic_gen: bool
-    env: list[str]
     mgmt_vlan: str | None
     cc_nodes: list[str]
     keep_nodes: list[str]
@@ -371,7 +370,6 @@ def _requires(items: list[Item]) -> Requires:
         monitor=any(r.get("monitor") for r in req),
         attacker=any(r.get("attacker") for r in req),
         traffic_gen=any(r.get("traffic_gen") for r in req),
-        env=_unique(e for r in req for e in r.get("env", [])),
         mgmt_vlan=next((r["mgmt_vlan"] for r in req if r.get("mgmt_vlan")), None),
         cc_nodes=_unique(n for r in req for n in r.get("cc_nodes", [])),
         keep_nodes=_unique(n for r in req for n in r.get("keep_nodes", [])),

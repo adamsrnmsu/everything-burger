@@ -63,7 +63,6 @@ def test_linux_only_skips_windows_items(settings):
 def test_required_app_follows_its_requirer(settings):
     r = resolve(load_switchboard("ssh", settings), settings)
     assert [i.name for i in r.items][:3] == ["ssh-password", "ssh", "mgmt_tap"]
-    assert r.requires.env == ["BURGER_VM_PASSWORD"]
 
 
 def test_requires_aggregate(settings):

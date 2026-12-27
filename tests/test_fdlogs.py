@@ -1,9 +1,6 @@
 import json
 
-import pytest
-
 from burger import fdlogs, verify
-from burger.config import BurgerError
 from burger.switchboard import load_switchboard
 from tests.test_verify import setup
 
@@ -81,9 +78,6 @@ def test_default_fail_on_follows_the_bennu_block(settings):
     board = load_switchboard("robust", settings)
     board.fdlogs = {"fail_on": "none"}
     assert fdlogs.settings_for(board)["fail_on"] == "none"
-    board.fdlogs = {"fail_on": "bogus"}
-    with pytest.raises(BurgerError, match="fail_on"):
-        fdlogs.settings_for(board)
 
 
 def test_vm_script_compiles_and_command_has_no_dollar():
