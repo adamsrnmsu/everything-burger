@@ -2,6 +2,8 @@ import json
 import re
 from pathlib import Path
 
+from burger.config import STAGES
+
 
 def collect_status(dst: Path, since: str = "") -> dict:
     """Status files under dst (a results/run-N dir), keyed by (component, stage);
@@ -18,9 +20,6 @@ def collect_status(dst: Path, since: str = "") -> dict:
             continue
         results.setdefault((doc.get("component"), doc.get("stage")), []).append(doc)
     return results
-
-
-_STAGES = ("configure", "start", "stop", "cleanup")
 
 
 def _status_verdict(docs: list, comp: str, expect: dict) -> tuple[str, str]:
@@ -71,11 +70,11 @@ def evaluate(run_spec, results, background=frozenset(), expect=None):
             stage,
             *_stage_verdict(results.get((comp, stage), []), comp, stage, background, expect),
         )
-        for stage in _STAGES
+        for stage in STAGES
         for comp in run_spec.get(stage, [])
     ]
     for comp, pattern in expect.items():
-        listed = [st for st in _STAGES if comp in run_spec.get(st, [])]
+        listed = [st for st in STAGES if comp in run_spec.get(st, [])]
         if listed and not any(r[1] == comp and r[4].startswith("failed as expected") for r in rows):
             rows.append((name, comp, "expect_error", "FAIL", f"no stage failed with /{pattern}/"))
     return rows

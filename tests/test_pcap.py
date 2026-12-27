@@ -264,4 +264,13 @@ def test_pcap_header_only_file_has_no_packets_and_a_bad_file_is_a_failed_check(t
     ctx, loop = make_ctx(settings, tmp_path)
     (loop / "bad.pcap").write_bytes(b"not a capture")
     r = pcap.pcap({"glob": "*.pcap"}, ctx)
-    assert r.verdict == "FAIL" and r.reason == "bad.pcap: not a pcap or pcapng file"
+    assert r.verdict == "FAIL" and r.reason == (
+        "bad.pcap: not a pcap or pcapng file (starts 6e6f7420)"
+    )
+
+
+def test_simple_packet_blocks_are_counted(tmp_path):
+    p = tmp_path / "a.pcapng"
+    frame = eth(ip_packet(dport=502))
+    p.write_bytes(ng(modbus()) + block(3, struct.pack("<I", len(frame)) + frame))
+    assert pcap.count_packets(p, tcp_port=502) == 4

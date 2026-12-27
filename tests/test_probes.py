@@ -263,6 +263,9 @@ class _MirrorHost:
     def api(self, path):
         return {"experiments": [{"name": n} for n in self.exps]}
 
+    def in_mm(self, *a, **kw):
+        return self.run(a, **kw)
+
 
 def test_mirror_subnet_probe(settings):
     from burger.probes import mirror_subnet

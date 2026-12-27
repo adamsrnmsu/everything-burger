@@ -17,6 +17,7 @@ from burger.compose import compose
 from burger.config import BurgerError, Settings
 from burger.iperf import build_iperf
 from burger.render import DEBS_STARTUP, MINICCC_STARTUP, PROTONUKE_STARTUP, render
+from burger.shell import INSTALLED, MM_CSV
 from burger.site import site_image
 from burger.switchboard import Resolved, service_script
 from burger.ui import spinner
@@ -162,7 +163,7 @@ def install(res: Resolved, settings: Settings, host) -> None:
     host.ctr("chown", "0:0", "/usr/local/bin/phenix-app-mirror")  # docker cp keeps the host uid
     host.ctr("chmod", "0755", "/usr/local/bin/phenix-app-mirror")
     marker = json.dumps({"switchboard": name, "apps": man["apps"]["head"]})
-    host.ctr("sh", "-c", f"echo {shlex.quote(marker)} > /tmp/burger/installed.json")
+    host.ctr("sh", "-c", f"echo {shlex.quote(marker)} > {INSTALLED}")
     where = f"container {settings.ctr}" if settings.ctr else "this host"
     logger.info(
         "installed apps {} (switchboard '{}') into {}", man["apps"]["head"][:10], name, where
@@ -322,9 +323,7 @@ def vm_uuids(host, exp: str, want: set, timeout: int = 60) -> dict:
     every wanted VM is listed or the timeout passes."""
     deadline = time.time() + timeout
     while True:
-        out = host.mm(
-            exp, ".csv true .headers false .annotate false .columns name,uuid vm info"
-        ).stdout
+        out = host.mm(exp, f"{MM_CSV} name,uuid vm info").stdout
         uuids = dict(ln.strip().split(",", 1) for ln in out.splitlines() if ln.count(",") == 1)
         if want <= set(uuids) or time.time() > deadline:
             return uuids
@@ -370,9 +369,6 @@ def fix_routers(host, settings: Settings, exp: str, topo: dict) -> None:
             host.mm(exp, "cc", "exec", "/bin/sh", "-c", f'"{cmd}"')  # quoted: one argument to sh -c
         host.mm(exp, "clear", "cc", "filter")
         logger.info("router '{}': interface config queued over cc (vrouter workaround)", name)
-
-
-MM_CSV = ".csv true .headers false .annotate false .columns"
 
 
 def _vm_states(host, exp) -> list[str]:
@@ -440,7 +436,7 @@ def collect(res: Resolved, settings: Settings, host, i: int, since: str = "") ->
 
 def cc_registered(host, exp: str) -> set:
     """UUIDs of the cc clients registered in the experiment's namespace."""
-    out = host.mm(exp, ".csv true .headers false .annotate false .columns uuid cc clients").stdout
+    out = host.mm(exp, f"{MM_CSV} uuid cc clients").stdout
     return {ln.strip() for ln in out.splitlines() if ln.strip()}
 
 

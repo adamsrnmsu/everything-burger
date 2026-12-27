@@ -212,21 +212,12 @@ def main_board(s: Settings, name: str = "main", bennu: dict | None = None) -> Re
     return resolve(board, s)
 
 
-def installed_apps(host) -> str:
-    """The apps sha burger last installed into the phēnix container, if its marker is there."""
-    got = host.ctr("cat", "/tmp/burger/installed.json", check=False, capture=True)
-    try:
-        return json.loads(got.stdout)["apps"][:10]
-    except (ValueError, KeyError, TypeError):
-        return "unknown"
-
-
 def update_apps(ctx: Ctx) -> None:
     """Install upstream phenix-apps main through the usual sync, build, install path.
     Runs after the containers layer: the phēnix entrypoint reinstalls upstream on every boot."""
     s, host = ctx.s, ctx.host
     res = main_board(s)
-    before = installed_apps(host)
+    before = (host.installed_apps() or "unknown")[:10]
     if ctx.dry:
         sha = vcs._ls_remote(host, REPOS["apps"], "refs/heads/main") or "?"
         for step in ("sync", "build", "install"):

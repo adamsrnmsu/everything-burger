@@ -117,12 +117,8 @@ def scorch_rows(res: Resolved, settings, host, models: Path) -> list[Row]:
 
 def _installed(res: Resolved, settings, host) -> bool:
     """Whether phēnix has the apps this board synced (what `burger install` records)."""
-    got = host.ctr("cat", "/tmp/burger/installed.json", check=False, capture=True)
-    try:
-        have = json.loads(got.stdout).get("apps") if got.returncode == 0 else None
-    except ValueError:
-        return False
-    return have == load_manifest(settings, res.board.name)["apps"]["head"]
+    have = host.installed_apps()
+    return bool(have) and have == load_manifest(settings, res.board.name)["apps"]["head"]
 
 
 def _stage(host, entry: str, stage: str, stdin: str):

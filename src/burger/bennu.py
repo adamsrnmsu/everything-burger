@@ -59,38 +59,31 @@ def bennu_startup(man: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def injection(src: str, dst: str, description: str, executable: bool = False) -> dict:
+    """One phēnix file injection; `executable` gives it mode 0755."""
+    inj = {"src": src, "dst": dst, "description": f"burger: {description}"}
+    if executable:
+        inj["permissions"] = "0755"
+    return inj
+
+
 def bennu_injections(man: dict, stage_dir: str) -> list:
+    bennu, script = man["bennu"], "00-burger-bennu.sh"
     inj = [
-        {
-            "src": f"{stage_dir}/00-burger-bennu.sh",
-            "dst": "/etc/phenix/startup/00-burger-bennu.sh",
-            "description": "burger: install bennu PR build",
-            "permissions": "0755",
-        }
+        injection(
+            f"{stage_dir}/{script}",
+            f"/etc/phenix/startup/{script}",
+            "install bennu PR build",
+            executable=True,
+        )
     ]
-    if man["bennu"].get("deb_version"):
-        inj.append(
-            {
-                "src": f"{stage_dir}/bennu.deb",
-                "dst": "/root/burger-bennu.deb",
-                "description": "burger: bennu PR build",
-            }
-        )
-    if man["bennu"].get("wheel"):
-        inj.append(
-            {
-                "src": f"{stage_dir}/{man['bennu']['wheel']}",
-                "dst": f"/root/{man['bennu']['wheel']}",
-                "description": "burger: pybennu PR build",
-            }
-        )
+    if bennu.get("deb_version"):
+        inj.append(injection(f"{stage_dir}/bennu.deb", "/root/burger-bennu.deb", "bennu PR build"))
+    if whl := bennu.get("wheel"):
+        inj.append(injection(f"{stage_dir}/{whl}", f"/root/{whl}", "pybennu PR build"))
         inj += [
-            {
-                "src": f"{stage_dir}/wheels/{n}",
-                "dst": f"/root/{n}",
-                "description": "burger: pybennu dependency",
-            }
-            for n in man["bennu"].get("wheels", [])
+            injection(f"{stage_dir}/wheels/{n}", f"/root/{n}", "pybennu dependency")
+            for n in bennu.get("wheels", [])
         ]
     return inj
 

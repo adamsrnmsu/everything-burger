@@ -4,7 +4,7 @@ from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from burger.config import POLLERS, BurgerError, Settings
+from burger.config import POLLERS, STAGES, BurgerError, Settings
 from burger.loader import load_yaml
 from burger.routes import Route
 
@@ -23,7 +23,6 @@ KIND_TITLES = {
     "capture": "experiment captures",
 }  # docs headings
 KINDS = tuple(KIND_DIRS)
-STAGES = ("configure", "start", "stop", "cleanup")
 _ROUTE_BLOCKS = ("waterway", "soap", "site", "mitm-arm64", "waterway-arm64")
 _TOKEN = re.compile(r"\{route\.(\w+)(?:\[(\d+)\])?\}")
 # Each verify entry is one check type -> the spec keys it needs (checks.CHECKS + vm).

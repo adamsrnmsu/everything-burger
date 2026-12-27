@@ -358,10 +358,7 @@ def _guest_rows(host, s, chk) -> None:
     if s.mm_ctr:
         chk(
             f"miniccc in container '{s.mm_ctr}'",
-            host.run(
-                ["docker", "exec", s.mm_ctr, "test", "-f", "/opt/minimega/bin/miniccc"], check=False
-            ).returncode
-            == 0,
+            host.in_mm("test", "-f", "/opt/minimega/bin/miniccc", check=False).returncode == 0,
             "set BURGER_MINIMEGA_CONTAINER ('' skips the miniccc injection and router fix)",
         )
     chk(

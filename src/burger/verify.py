@@ -27,16 +27,12 @@ def models_yaml(res: Resolved, path: Path, stage_dir: str) -> None:
 
 
 def _install_row(res: Resolved, man: dict, host) -> Row:
-    got = host.ctr("cat", "/tmp/burger/installed.json", check=False, capture=True)
-    try:
-        installed = json.loads(got.stdout) if got.returncode == 0 else {}
-    except ValueError:
-        installed = {}
+    have = host.installed_apps()
     head = man["apps"]["head"]
-    ok = installed.get("apps") == head
-    have = str(installed.get("apps") or "nothing")[:10]
-    reason = "" if ok else f"phēnix has {have}, want {head[:10]}; burger install {res.board.name}"
-    return Row("-", "phenix-apps install", "ok" if ok else "FAIL", reason, [])
+    ok = have == head
+    why = f"phēnix has {(have or 'nothing')[:10]}, want {head[:10]}; "
+    why += f"burger install {res.board.name}"
+    return Row("-", "phenix-apps install", "ok" if ok else "FAIL", "" if ok else why, [])
 
 
 def _needs_apps_pr(res: Resolved) -> bool:

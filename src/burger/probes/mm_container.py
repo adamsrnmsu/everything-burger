@@ -45,7 +45,7 @@ echo "ok $d"
 
 def cgroup_dir(host, s) -> str:
     """The cgroup directory minimega puts containers under, or raise why it is not safe."""
-    res = host.run(["docker", "exec", s.mm_ctr, "sh", "-c", GUARD], check=False, capture=True)
+    res = host.in_mm("sh", "-c", GUARD, check=False, capture=True)
     out = (res.stdout or "").strip().splitlines()[-1:] or [""]
     if res.returncode or not out[0].startswith(("ok ", "no: ")):
         why = (res.stderr or res.stdout or f"exit {res.returncode}").strip()

@@ -780,11 +780,13 @@ def test_bennu_current_names_the_link_target_a_file_or_none(settings):
     assert update.bennu_current(n, settings) == "none"
 
 
-def test_installed_apps_reads_the_marker_or_says_unknown(settings):
+def test_installed_apps_reads_the_marker_or_none(settings):
     ok = strict_for(settings, {f"{CTR}cat": cp('{"apps": "' + "a" * 40 + '"}')})
-    assert update.installed_apps(ok) == "a" * 10
+    assert ok.installed_apps() == "a" * 40
     gone = strict_for(settings, {f"{CTR}cat": cp(rc=1)})
-    assert update.installed_apps(gone) == "unknown"
+    assert gone.installed_apps() is None
+    for odd in ("not json", "[]", "{}"):
+        assert strict_for(settings, {f"{CTR}cat": cp(odd)}).installed_apps() is None
 
 
 def test_checkout_images_clones_or_fetches(settings, lines):

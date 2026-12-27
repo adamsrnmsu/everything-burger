@@ -12,6 +12,7 @@ import struct
 import time
 
 from burger.checks import Row
+from burger.checks.pcap import records
 from burger.config import BurgerError
 
 ITEM = "mm-capture"
@@ -20,43 +21,9 @@ CLASSIC = {b"\xa1\xb2\xc3\xd4", b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\x3c\x4d", b"\x4d
 PCAPNG = b"\x0a\x0d\x0d\x0a"
 
 
-def _classic_frames(data: bytes, magic: bytes) -> list[bytes]:
-    e = "<" if magic in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1") else ">"
-    frames, pos = [], 24
-    while pos + 16 <= len(data):
-        n = struct.unpack_from(e + "I", data, pos + 8)[0]
-        if pos + 16 + n > len(data):  # a cut-off last record
-            break
-        frames.append(data[pos + 16 : pos + 16 + n])
-        pos += 16 + n
-    return frames
-
-
-def _pcapng_frames(data: bytes) -> list[bytes]:
-    e = "<" if data[8:12] == b"\x4d\x3c\x2b\x1a" else ">"
-    frames, pos = [], 0
-    while pos + 12 <= len(data):
-        kind, size = struct.unpack_from(e + "II", data, pos)
-        if size < 12 or pos + size > len(data):
-            break
-        if kind == 6:  # enhanced packet: iface, ts hi, ts lo, caplen, origlen, data
-            n = struct.unpack_from(e + "I", data, pos + 20)[0]
-            frames.append(data[pos + 28 : pos + 28 + n])
-        elif kind == 3:  # simple packet: origlen, data
-            n = min(struct.unpack_from(e + "I", data, pos + 8)[0], size - 16)
-            frames.append(data[pos + 12 : pos + 12 + n])
-        pos += size
-    return frames
-
-
 def pcap_frames(data: bytes) -> list[bytes]:
-    """The frames of a classic pcap or a pcapng file (EPB and SPB blocks)."""
-    magic = data[:4]
-    if magic in CLASSIC:
-        return _classic_frames(data, magic)
-    if magic == PCAPNG:
-        return _pcapng_frames(data)
-    raise ValueError(f"not a pcap or pcapng file (starts {magic.hex() or 'empty'})")
+    """The frames of a classic pcap or a pcapng file."""
+    return [frame for _, frame in records(data)]
 
 
 def vlan_of(frame: bytes) -> int | None:
@@ -96,8 +63,7 @@ class Probe:
         return _table(res)
 
     def read(self, name: str) -> bytes:
-        cmd = ["docker", "exec", self.s.mm_ctr, "base64", f"{self.dir}/{name}"]
-        res = self.host.run(cmd, check=False, capture=True)
+        res = self.host.in_mm("base64", f"{self.dir}/{name}", check=False, capture=True)
         if res.returncode:
             raise BurgerError(f"cannot read {name}: {(res.stderr or res.stdout).strip()}")
         return base64.b64decode(res.stdout)
@@ -199,11 +165,7 @@ class Probe:
         }
         rows = []
         try:
-            res = self.host.run(
-                ["docker", "exec", self.s.mm_ctr, "printenv", "MM_FILEPATH"],
-                check=False,
-                capture=True,
-            )
+            res = self.host.in_mm("printenv", "MM_FILEPATH", check=False, capture=True)
             self.dir = res.stdout.strip() or "/tmp/minimega/files"
             for check, step in steps.items():
                 try:
@@ -212,11 +174,7 @@ class Probe:
                     rows.append(Row(ITEM, check, "FAIL", f"{type(e).__name__}: {e}", []))
         finally:
             self.clean()
-            self.host.run(
-                ["docker", "exec", self.s.mm_ctr, "sh", "-c", f"rm -f {self.dir}/{PREFIX}*"],
-                check=False,
-                capture=True,
-            )
+            self.host.in_mm("sh", "-c", f"rm -f {self.dir}/{PREFIX}*", check=False, capture=True)
         return rows
 
 

@@ -4,45 +4,63 @@ from pathlib import Path
 
 import yaml
 
-from burger.bennu import bennu_injections
+from burger.bennu import bennu_injections, injection
 from burger.compose import compose
 from burger.config import BurgerError, Settings
 from burger.items import scenario_app
 from burger.switchboard import Resolved
 
-MONITOR_NODE = {
-    "general": {"hostname": "monitor", "description": "burger mirror target"},
-    "hardware": {
-        "drives": [{"image": "bennu.qc2"}],
-        "memory": 2048,
-        "os_type": "linux",
-        "vcpus": 2,
-    },
-    # `mirror` is the mirror app's own default (VLAN mirror, first target
-    # 10.248.171.254/24), predefined so the guest brings up the GRE endpoint
-    # whatever order the app and startup scripts run in.
-    "network": {
-        "interfaces": [
-            {
-                "name": "mgmt",
-                "vlan": "MGMT",
-                "address": "172.16.1.200",
-                "mask": 16,
-                "proto": "static",
-                "type": "ethernet",
-            },
-            {
-                "name": "mirror",
-                "vlan": "mirror",
-                "address": "10.248.171.254",
-                "mask": 24,
-                "proto": "static",
-                "type": "ethernet",
-            },
-        ]
-    },
-    "type": "VirtualMachine",
-}
+
+def _nic(name: str, vlan: str, address: str, mask: int, gateway: str | None = None) -> dict:
+    return {
+        "name": name,
+        "vlan": vlan,
+        "address": address,
+        **({"gateway": gateway} if gateway else {}),
+        "mask": mask,
+        "proto": "static",
+        "type": "ethernet",
+    }
+
+
+def _vm(hostname: str, about: str, image: str, nics: list[dict], memory: int = 2048) -> dict:
+    """A Linux VM burger adds to a topology."""
+    return {
+        "general": {"hostname": hostname, "description": about},
+        "hardware": {
+            "drives": [{"image": image}],
+            "memory": memory,
+            "os_type": "linux",
+            "vcpus": 2,
+        },
+        "network": {"interfaces": nics},
+        "type": "VirtualMachine",
+    }
+
+
+# `mirror` is the mirror app's own default (VLAN mirror, first target
+# 10.248.171.254/24), predefined so the guest brings up the GRE endpoint
+# whatever order the app and startup scripts run in.
+MONITOR_NODE = _vm(
+    "monitor",
+    "burger mirror target",
+    "bennu.qc2",
+    [
+        _nic("mgmt", "MGMT", "172.16.1.200", 16),
+        _nic("mirror", "mirror", "10.248.171.254", 24),
+    ],
+)
+
+
+def _ics_server(hostname: str, about: str, image: str, *, ics: int, mgmt: int) -> dict:
+    """A VM on the ICS segment (10.1.1.<ics>) with a MGMT address burger can cc into
+    (172.16.1.<mgmt>). Taken so far: monitor .200, kali .201, trafficgen .210-.212, caldera
+    .220, ignition .221."""
+    nics = [
+        _nic("IF0", "ICS", f"10.1.1.{ics}", 24, gateway="10.1.1.1"),
+        _nic("mgmt", "MGMT", f"172.16.1.{mgmt}", 16),
+    ]
+    return _vm(hostname, about, image, nics, memory=4096)
 
 
 # A Kali attacker on the ICS segment, injected when an item requires it (the
@@ -50,70 +68,12 @@ MONITOR_NODE = {
 # so it can ARP man-in-the-middle any pair of them, and keeps a MGMT address
 # so burger can cc into it. Added like MONITOR_NODE rather than committing a
 # whole topology, so any route with an ICS segment can host the attack.
-KALI_NODE = {
-    "general": {"hostname": "kali", "description": "burger ettercap attacker"},
-    "hardware": {
-        "drives": [{"image": "kali.qc2"}],
-        "memory": 4096,
-        "os_type": "linux",
-        "vcpus": 2,
-    },
-    "network": {
-        "interfaces": [
-            {
-                "name": "IF0",
-                "vlan": "ICS",
-                "address": "10.1.1.200",
-                "gateway": "10.1.1.1",
-                "mask": 24,
-                "proto": "static",
-                "type": "ethernet",
-            },
-            {
-                "name": "mgmt",
-                "vlan": "MGMT",
-                "address": "172.16.1.201",
-                "mask": 16,
-                "proto": "static",
-                "type": "ethernet",
-            },
-        ]
-    },
-    "type": "VirtualMachine",
-}
+KALI_NODE = _ics_server("kali", "burger ettercap attacker", "kali.qc2", ics=200, mgmt=201)
 
 
 def _traffic_node(hostname: str, description: str, ics: str, mgmt: str) -> dict:
-    return {
-        "general": {"hostname": hostname, "description": description},
-        "hardware": {
-            "drives": [{"image": "ubuntu.qc2"}],
-            "memory": 2048,
-            "os_type": "linux",
-            "vcpus": 2,
-        },
-        "network": {
-            "interfaces": [
-                {
-                    "name": "IF0",
-                    "vlan": "TRAFFIC",
-                    "address": ics,
-                    "mask": 24,
-                    "proto": "static",
-                    "type": "ethernet",
-                },
-                {
-                    "name": "mgmt",
-                    "vlan": "MGMT",
-                    "address": mgmt,
-                    "mask": 16,
-                    "proto": "static",
-                    "type": "ethernet",
-                },
-            ]
-        },
-        "type": "VirtualMachine",
-    }
+    nics = [_nic("IF0", "TRAFFIC", ics, 24), _nic("mgmt", "MGMT", mgmt, 16)]
+    return _vm(hostname, description, "ubuntu.qc2", nics)
 
 
 # The trafficgen component's three hosts, injected when an item requires them
@@ -129,44 +89,6 @@ TRAFFIC_NODES = [
 ]
 
 
-def _ics_server(
-    hostname: str, about: str, image: str, *, memory: int, vcpus: int, host: int
-) -> dict:
-    """A VM on the ICS segment (10.1.1.<host>) with a MGMT address burger can cc into:
-    172.16.1.<host + 10>. Taken so far: monitor .200, kali .201, trafficgen .210-.212."""
-    return {
-        "general": {"hostname": hostname, "description": about},
-        "hardware": {
-            "drives": [{"image": image}],
-            "memory": memory,
-            "os_type": "linux",
-            "vcpus": vcpus,
-        },
-        "network": {
-            "interfaces": [
-                {
-                    "name": "IF0",
-                    "vlan": "ICS",
-                    "address": f"10.1.1.{host}",
-                    "gateway": "10.1.1.1",
-                    "mask": 24,
-                    "proto": "static",
-                    "type": "ethernet",
-                },
-                {
-                    "name": "mgmt",
-                    "vlan": "MGMT",
-                    "address": f"172.16.1.{host + 10}",
-                    "mask": 16,
-                    "proto": "static",
-                    "type": "ethernet",
-                },
-            ]
-        },
-        "type": "VirtualMachine",
-    }
-
-
 # A Caldera C2 server on the ICS segment, injected when an item requires it (the
 # caldera component). It sits with the RTUs so operations can reach them, keeps a
 # MGMT address so burger can cc into it, and runs the Caldera server the
@@ -174,15 +96,13 @@ def _ics_server(
 # Caldera installed and the adversary/fact source the board names already loaded;
 # built like KALI_NODE rather than committing a topology, so any ICS route hosts
 # it.
-CALDERA_NODE = _ics_server(
-    "caldera", "burger Caldera C2 server", "caldera.qc2", memory=4096, vcpus=2, host=210
-)
+CALDERA_NODE = _ics_server("caldera", "burger Caldera C2 server", "caldera.qc2", ics=210, mgmt=220)
 # An Ignition gateway on the ICS segment, injected when an item requires it (the
 # ignition app item): waterway has no SCADA master that polls DNP3. Boots
 # ignition.qc2 unless the item names an image (`ignition_server: <image>`); the app
 # writes its files into the gateway's data tree.
 IGNITION_NODE = _ics_server(
-    "ignition", "burger Ignition gateway", "ignition.qc2", memory=4096, vcpus=2, host=211
+    "ignition", "burger Ignition gateway", "ignition.qc2", ics=211, mgmt=221
 )
 
 
@@ -210,20 +130,12 @@ systemctl restart miniccc 2>/dev/null ||
 """  # noqa: E501
 
 
-def _injection(src: str, dst: str, description: str, executable: bool = False) -> dict:
-    """One phēnix file injection; `executable` gives it mode 0755."""
-    inj = {"src": src, "dst": dst, "description": f"burger: {description}"}
-    if executable:
-        inj["permissions"] = "0755"
-    return inj
-
-
 def _staged_with_startup(stage_dir, payload, dst, what, script, does):
     """A file or directory `payload` staged into the VM at `dst`, and the startup
     `script` (in /etc/phenix/startup, run in name order) that installs it."""
     return [
-        _injection(f"{stage_dir}/{payload}", dst, what),
-        _injection(f"{stage_dir}/{script}", f"/etc/phenix/startup/{script}", does, executable=True),
+        injection(f"{stage_dir}/{payload}", dst, what),
+        injection(f"{stage_dir}/{script}", f"/etc/phenix/startup/{script}", does, executable=True),
     ]
 
 
@@ -266,7 +178,7 @@ def debs_injections(stage_dir):
 def iperf_injections(stage_dir, version):
     name = f"iperf3-{version}"
     return [
-        _injection(
+        injection(
             f"{stage_dir}/{name}",
             f"/usr/local/bin/{name}",
             f"static iperf3 {version}",
@@ -280,7 +192,7 @@ def goart_injections(stage_dir):
     # (its default goartPath), so burger injects the binary rather than the
     # component sending it. The binary is staged from assets/art/goart.
     return [
-        _injection(
+        injection(
             f"{stage_dir}/goart",
             "/phenix/art/goart",
             "goart (Atomic Red Team runner) for the art component",

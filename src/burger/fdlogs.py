@@ -16,6 +16,7 @@ from pathlib import Path
 
 from loguru import logger
 
+from burger.shell import MM_CSV
 from burger.vcs import board_dir
 
 TAIL_BYTES = 2_000_000  # per file, from the end
@@ -275,7 +276,7 @@ def render_section(summary: dict, cfg: dict) -> list[str]:
 
 
 def _last_id(host, exp: str) -> str:
-    out = host.mm(exp, ".csv true .headers false .annotate false .columns id cc commands").stdout
+    out = host.mm(exp, f"{MM_CSV} id cc commands").stdout
     ids = [int(ln) for ln in out.split() if ln.isdigit()]
     return str(max(ids)) if ids else ""
 
@@ -283,9 +284,7 @@ def _last_id(host, exp: str) -> str:
 def _answered(host, exp: str, cid: str, timeout: int) -> bool:
     deadline = time.time() + timeout
     while time.time() < deadline:
-        out = host.mm(
-            exp, ".csv true .headers false .annotate false .columns id,responses cc commands"
-        ).stdout
+        out = host.mm(exp, f"{MM_CSV} id,responses cc commands").stdout
         if f"{cid},1" in out.split():
             return True
         time.sleep(2)
