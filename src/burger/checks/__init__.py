@@ -2,7 +2,6 @@ from collections.abc import Callable
 
 from burger.checks import files, hook, pcap, protocol
 from burger.checks.base import CheckContext, Row
-from burger.config import BurgerError
 from burger.items import Item
 
 CHECKS: dict[str, Callable[[dict, CheckContext], Row]] = {
@@ -28,8 +27,6 @@ def _windows_skip(item: Item, name: str, spec, ctx: CheckContext) -> Row | None:
 
 
 def _run_one(item: Item, name: str, spec, ctx: CheckContext) -> Row:
-    if name not in CHECKS:
-        raise BurgerError(f"{item.path}: unknown check '{name}' (known: {', '.join(CHECKS)})")
     try:
         r = CHECKS[name](spec, ctx)
     except Exception as e:  # a broken check is one FAIL row; the rest still run

@@ -662,7 +662,6 @@ def _parser() -> argparse.ArgumentParser:
         mm,
         px,
         fn=_run,
-        aliases=["round"],
     )
     add("sync", "fetch PR heads and merge the switchboard's trees", lo, mm, px)
     add("build", "build the apps tarball, mirror binary and bennu", lo)

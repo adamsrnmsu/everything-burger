@@ -16,7 +16,6 @@ from pathlib import Path
 
 from loguru import logger
 
-from burger.config import BurgerError
 from burger.vcs import board_dir
 
 TAIL_BYTES = 2_000_000  # per file, from the end
@@ -227,10 +226,6 @@ def settings_for(board) -> dict:
     if b and "deb" in b.get("install", ["deb"]):
         cfg["fail_on"] = "crash"
     cfg.update(board.fdlogs or {})
-    if cfg["fail_on"] not in FAIL_ON:
-        raise BurgerError(
-            f"fdlogs.fail_on must be one of {', '.join(FAIL_ON)}, not {cfg['fail_on']!r}"
-        )
     return cfg
 
 

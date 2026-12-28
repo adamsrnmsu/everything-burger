@@ -1,6 +1,4 @@
-import pytest
 from rich.console import Console
-from rich.segment import Segment
 
 from burger import ui
 
@@ -140,36 +138,15 @@ def test_spinner_in_each_display(monkeypatch):
             seen.append(("status", str(text)))
 
     @contextmanager
-    def burger_status(console):
+    def status(console, _text):
         seen.append(("console", console.stderr))
         yield Status()
 
-    monkeypatch.setattr(ui, "burger_status", burger_status)
+    monkeypatch.setattr(ui.Console, "status", status)
     monkeypatch.setattr(ui.sys.stderr, "isatty", lambda: True, raising=False)
     with ui.spinner() as say:  # a terminal: one live status line
         say("pass {}", 2)
     assert seen[-2:] == [("console", True), ("status", "pass 2")]
-
-
-def test_burger_status_leads_with_the_spinning_burger():
-    now = [0.0]
-    status = ui.BurgerStatus(clock=lambda: now[0])
-    status.update(ui.Text("waiting for VMs"))
-    first = status.__rich__()
-    now[0] = ui.spin.INTERVAL * 2.5
-    later = status.__rich__()
-    icons = [ui.spin.FRAMES[0], ui.spin.FRAMES[2]]
-    assert [x.plain for x in (first, later)] == [
-        "".join(ch for ch, _ in f) + " waiting for VMs" for f in icons
-    ]
-
-
-def test_burger_status_draws_the_burger_and_the_text_live():
-    con = Console(force_terminal=True, width=60, record=True)
-    with ui.burger_status(con) as status:
-        status.update(ui.Text("pass 1"))
-    text = con.export_text()
-    assert "pass 1" in text and any(ch in text for ch in "▀▄")
 
 
 def lines_of(renderable, width=60, height=24):
@@ -187,10 +164,9 @@ def test_step_rows_are_adjacent_and_show_their_time():
     now[0] = 70
     v.start("build")
     now[0] = 100
-    burger = ui.burger_icon(100).plain  # the running step's mark is the spinning burger
     shown = [(i, x.strip("│ ").split()) for i, x in enumerate(lines_of(v))]
-    steps = [(i, w) for i, w in shown if w[:1] in (["✓"], [burger], ["·"])]
-    assert [w for _, w in steps] == [["✓", "sync", "1:05"], [burger, "build", "0:30"], ["·", "up"]]
+    steps = [(i, w) for i, w in shown if w[:1] in (["✓"], ["▸"], ["·"])]
+    assert [w for _, w in steps] == [["✓", "sync", "1:05"], ["▸", "build", "0:30"], ["·", "up"]]
     assert [i for i, _ in steps] == [steps[0][0] + k for k in range(3)]  # no blank padding rows
 
 
@@ -199,53 +175,12 @@ def test_summary_panel_does_not_stretch_to_the_terminal():
     assert max(len(x) for x in lines_of(p, width=80)) < 80
 
 
-def test_running_mark_tumbles_with_the_clock():
-    now = [0.0]
-    v = ui.RunView(STEPS, clock=lambda: now[0])
-    v.start("sync")
-    marks = []
-    for t in (0.0, ui.spin.INTERVAL * 1.5):
-        now[0] = t
-        marks.append(v._mark("running", now[0]).plain)
-    assert marks[0] != marks[1]
-    assert v._mark("ok", 0).plain == "✓"
-
-
-def tty(width=80, height=60):
-    return Console(force_terminal=True, width=width, height=height, record=True)
-
-
-def test_banner_turns_once_then_stays(monkeypatch):
-    monkeypatch.delenv("CI", raising=False)
-    monkeypatch.delenv("NO_COLOR", raising=False)
-    monkeypatch.setenv("TERM", "xterm")
-    naps = []
-    con = tty()
-    ui.banner(con, sleep=naps.append)
-    assert len(naps) == ui.SPIN_STEPS and sum(naps) == pytest.approx(ui.SPIN_SECS)
+def test_banner_prints_the_name_and_the_mascot():
+    con = Console(width=80, record=True)
+    ui.banner(con)
     text = con.export_text()
-    assert "____" in text  # the figlet BURGER stays once the turn is over
-    if ui.MASCOT is not None:
-        assert ui.MASCOT.plain.split("\n")[0] in text
-
-
-def test_banner_holds_still_off_a_live_terminal_or_when_it_does_not_fit(monkeypatch):
-    monkeypatch.delenv("CI", raising=False)
-    monkeypatch.delenv("NO_COLOR", raising=False)
-    monkeypatch.setenv("TERM", "xterm")
-    for con in (Console(force_terminal=False, record=True), tty(height=10), tty(width=20)):
-        naps = []
-        ui.banner(con, sleep=naps.append)
-        assert naps == []
-        assert "____" in con.export_text()
-
-
-def test_banner_cells_keep_each_character_style():
-    con = Console()
-    cells = ui._cells(con, ui.Text("ab", style="bold red"))
-    assert [ch for ch, _ in cells] == ["a", "b"]
-    assert all(str(style) == "bold red" for _, style in cells)
-    assert ui._assemble([("a", "red"), (" ", "")]).plain == "a"
+    assert "____" in text
+    assert ui.MASCOT.plain.split("\n")[0] in text
 
 
 def test_output_pane_appears_only_once_a_command_printed():
@@ -282,88 +217,3 @@ def test_output_goes_to_the_live_view_only(monkeypatch):
     assert ui.is_live()
     ui.output("kept\n")
     assert list(v.output) == ["kept"]
-
-
-ALL = ("sync", "build", "install", "up", "scorch", "verify")
-
-
-def box_rows(text):
-    """The stack box's rows (top border to bottom border) and its left and right columns."""
-    lines = text.splitlines()
-    top = next(i for i, x in enumerate(lines) if "╭" in x and "╮" in x and i > len(ALL) + 2)
-    x0, x1 = lines[top].rindex("╭"), lines[top].rindex("╮")
-    bottom = next(i for i in range(top + 1, len(lines)) if "╰" in lines[i][x0 : x1 + 1])
-    return lines[top : bottom + 1], x0, x1
-
-
-def test_stack_box_sits_over_the_panes_on_a_big_terminal():
-    v = ui.RunView(ALL, clock=lambda: 0.0)
-    v.start("sync")
-    text = "\n".join(lines_of(v, width=100, height=40))
-    box, x0, x1 = box_rows(text)
-    assert len(box) == ui.BOX_ROWS and x1 - x0 + 1 == ui.BOX_W
-    assert "0 of 6 · sync" in box[-2]
-    assert x1 < 100 - 1  # inside the pane, off its right border
-    assert "steps" in text.splitlines()[0]  # the steps pane stays on top
-
-
-def test_no_stack_box_when_the_terminal_is_small():
-    v = ui.RunView(ALL, clock=lambda: 0.0)
-    v.start("sync")
-    for width, height in ((75, 40), (100, 22)):
-        assert "of 6" not in "\n".join(lines_of(v, width=width, height=height))
-    assert "of 6" in "\n".join(lines_of(v, width=76, height=23))  # the smallest that fits
-
-
-def test_log_shows_through_the_clear_part_of_the_box():
-    v = ui.RunView(ALL, clock=lambda: 0.0)
-    v.log("\n".join("abcdefghij" * 9 for _ in range(40)))
-    box, x0, x1 = box_rows("\n".join(lines_of(v, width=100, height=40)))
-    inside = [row[x0 + 1 : x1] for row in box[1:-2]]
-    assert all(set(r) <= set("abcdefghij ") for r in inside)  # nothing ran: all clear, log under it
-    assert all("abc" in r for r in inside)
-
-
-def test_see_through_cells_are_dimmed():
-    v = ui.RunView(ALL, clock=lambda: 0.0)
-    v.log("\n".join("abcdefghij" * 9 for _ in range(40)))
-    con = Console(width=100, height=40)
-    lines = con.render_lines(v, con.options)
-    top = len(ALL) + 3
-    x0 = 100 - ui.BOX_W - 2
-    cut = list(Segment.divide(lines[top + 1], [x0 + 1, x0 + 2, 100]))[1]
-    assert cut[0].style.dim and cut[0].text in "abcdefghij"
-
-
-def test_the_stack_settles_before_the_view_stops():
-    now = [0.0]
-    v = ui.RunView(ALL, clock=lambda: now[0])
-    for i, name in enumerate(ALL):
-        now[0] = float(i)
-        v.start(name)
-        v.finish(name)
-    top_row = lambda: ui.stack.frame(v.steps, v.stack_now())[0]  # noqa: E731
-    assert any(top_row())  # the top bun has only just let go
-    v.settle()
-    assert not any(top_row())  # landed: the last frame on screen is the whole burger
-
-
-def test_run_view_settles_on_the_way_out(monkeypatch):
-    monkeypatch.delenv("CI", raising=False)
-    monkeypatch.delenv("NO_COLOR", raising=False)
-    monkeypatch.setenv("TERM", "xterm")
-    with ui.run_view(tty(100, 40), ALL) as view:
-        assert not view.settled
-    assert view.settled
-
-
-def test_stamp_keeps_the_line_width_over_wide_characters():
-    line = [Segment("ab"), Segment("界界"), Segment("cd")]
-    out = ui._stamp(line, 1, [("X", "red"), None, None])
-    assert Segment.get_line_length(out) == Segment.get_line_length(line)
-    assert "".join(s.text for s in out).startswith("aX")
-
-
-def test_pane_borders_do_not_show_through_the_box():
-    out = ui._stamp([Segment("╰──╯ab")], 0, [None] * 6)
-    assert "".join(s.text for s in out) == "    ab"

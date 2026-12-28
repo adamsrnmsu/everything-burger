@@ -7,6 +7,8 @@ import yaml
 
 from burger.config import BurgerError
 
+# libyaml when PyYAML has it: about ten times faster, and as safe as SafeLoader
+_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 _VAR = re.compile(r"\$\{(\w+)(?::-([^}]*))?\}")
 
 
@@ -25,7 +27,7 @@ def load_yaml(
         return val
 
     try:
-        doc = yaml.safe_load(_VAR.sub(expand, Path(path).read_text())) or {}
+        doc = yaml.load(_VAR.sub(expand, Path(path).read_text()), Loader=_LOADER) or {}
     except (OSError, yaml.YAMLError) as e:
         raise BurgerError(f"{path}: {e}") from None
     if not isinstance(doc, dict):
