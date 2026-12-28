@@ -1,10 +1,14 @@
+import hashlib
 import os
+import platform as machine
 import shlex
 import shutil
+import tempfile
 from pathlib import Path
 
 from loguru import logger
 
+from burger.config import BurgerError
 from burger.site import build_dockerfile
 
 
@@ -145,17 +149,71 @@ _RELABEL = (
 )
 
 
-def _build_deb(host, wt: Path, out: Path, repo: Path, arm64: bool, plat, image) -> None:
+def _deb_cache(host, wt: Path, sha: str | None, arm64: bool) -> Path | None:
+    """The folder under work/cache/ for the deb of commit `sha`, None when it cannot be reused.
+    The commit covers the sources and the build image's Dockerfile. The rest of the name covers
+    what else goes in: the architecture, the repack, and the site file's mirrors and layers."""
+    if not sha or host.git(wt, "status", "--porcelain", capture=True).stdout.strip():
+        return None  # a hand-edited tree is not its commit
+    recipe = [arm64, machine.machine(), _MAKE_DEB, _RELABEL, host.site.tag() if host.site else ""]
+    key = hashlib.sha256(repr(recipe).encode()).hexdigest()[:12]
+    return host.s.work / "cache" / f"bennu-{sha}-{key}"
+
+
+def _cache_deb(cached: Path, out: Path, names: list[str]) -> None:
+    """Keep the files of a finished build, complete or not at all: a rename puts them in place."""
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(dir=cached.parent))
+    for n in names:
+        shutil.copy(out / n, tmp / n, follow_symlinks=False)
+    try:
+        tmp.rename(cached)
+    except OSError:  # another board built the same commit meanwhile
+        shutil.rmtree(tmp)
+
+
+def _image_id(host, tag: str) -> str:
+    cmd = ["docker", "image", "inspect", "-f", "{{.Id}}", tag]
+    return host.run(cmd, check=False, capture=True).stdout.strip()
+
+
+def _refuse_links(out: Path) -> None:
+    """The containers run the PR's own build: a link one left in out/ would name a file of this
+    host."""
+    if links := [str(p.relative_to(out)) for p in out.rglob("*") if p.is_symlink()]:
+        raise BurgerError(f"the bennu build left a link, not a file: {', '.join(links)}")
+
+
+_MAKE_DEB = (
+    "git config --global --add safe.directory '*' && mkdir -p /tmp/b && cd /tmp/b && "
+    "cmake -DBUILD_TESTS=OFF {wt} >/dev/null && "
+    'make -j"$(nproc)" package >/dev/null && cp bennu-*.deb /out/bennu.deb'
+)
+
+
+def _build_deb(host, wt: Path, out: Path, repo: Path, arm64: bool, plat, image, sha) -> None:
+    names = ["bennu.deb", *(["deb-name", "deb-arch"] if arm64 else [])]
+    cached = _deb_cache(host, wt, sha, arm64)
+    if cached and cached.is_dir():
+        for n in names:
+            (out / n).unlink(missing_ok=True)  # never write through a link left there
+            shutil.copy(cached / n, out / n)
+        logger.info("bennu.deb of {} reused from {}", sha[:10], cached)
+        return
     # The worktree's .git file points into the main repo, and CMake stamps the
     # deb version with `git rev-parse --short HEAD`: mount both at their host paths.
     script = (
-        "git config --global --add safe.directory '*' && mkdir -p /tmp/b && cd /tmp/b && "
-        f"cmake -DBUILD_TESTS=OFF {shlex.quote(str(wt.resolve()))} >/dev/null && "
-        'make -j"$(nproc)" package >/dev/null && cp bennu-*.deb /out/bennu.deb'
-        f"{_RELABEL if arm64 else ''} && chown {os.getuid()}:{os.getgid()} /out/bennu.deb"
+        _MAKE_DEB.replace("{wt}", shlex.quote(str(wt.resolve())))
+        + f"{_RELABEL if arm64 else ''} && chown {os.getuid()}:{os.getgid()} /out/bennu.deb"
     )
     mounts = [f"{repo}:{repo}:ro", f"{wt.resolve()}:{wt.resolve()}:ro", f"{out}:/out"]
+    built_in = _image_id(host, image) if cached else None
     _docker_run(host, plat, mounts, image, "bash", "-ec", script)
+    _refuse_links(out)
+    # Boards share the tag: when another board's build moved it meanwhile, this deb may come from
+    # that board's image. It serves this run, as before, but not the next ones.
+    if cached and _image_id(host, image) == built_in:
+        _cache_deb(cached, out, names)
 
 
 def _record_arm64_deb(out: Path, man: dict) -> None:
@@ -187,9 +245,10 @@ def build_bennu(
     build_dockerfile(host, wt / "docker" / "test", image, platform)
     if "pybennu" in install:
         _build_pybennu(host, wt, out, man, pip, plat, image, pip_env)
+        _refuse_links(out)
     if "deb" not in install:
         return
-    _build_deb(host, wt, out, repo, arm64, plat, image)
+    _build_deb(host, wt, out, repo, arm64, plat, image, man["bennu"].get("sha"))
     if arm64:
         _record_arm64_deb(out, man)
     dpkg = ("dpkg-deb", "-f", "/out/bennu.deb", "Version")

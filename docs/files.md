@@ -3,6 +3,7 @@
 | What | Where |
 |---|---|
 | Clones | `work/repos/{apps,bennu,topologies}` (only `refs/burger/*` and worktrees are added) |
+| Kept between builds | `work/cache/`: the bennu deb of each commit (`bennu-<sha>-<recipe hash>/`), the Go build cache (`go/`), the static iperf3. Delete a folder to build it again |
 | Merged trees, builds, results | `work/<switchboard>/{apps,bennu,<topology>,out,results}`, plus `manifest.json`, `state.json`, `report.md` and `burger.log`; field-device logs in `results/fdlogs/<host>/` |
 | Topology assets in phēnix | `<phenix dir>/topologies/burger-<topology>`. The `site` route copies nothing: its scenario's paths are used as they are |
 | Rendered configs, bennu build | `/phenix/burger/<switchboard>/` |

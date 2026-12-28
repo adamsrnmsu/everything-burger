@@ -588,3 +588,129 @@ def test_build_bennu_reads_the_deb_version_from_the_captured_output(tmp_path, mo
     man = {"bennu": {}}
     bennu.build_bennu(host, tmp_path / "wt", tmp_path / "out", man, ["deb"], [])
     assert man["bennu"]["deb_version"] == "6.0.1"
+
+
+def _deb_host(tmp_path, dirty="", arch="arm64"):
+    """A host whose container run leaves a deb that names its own build in out/."""
+    host = _host(tmp_path, responses={
+        f"git -C {tmp_path / 'wt'} status": subprocess.CompletedProcess([], 0, dirty, ""),
+    })  # fmt: skip
+    real, out = host.run, tmp_path / "out"
+    host.compiles = 0
+
+    def run(cmd, **kw):
+        if "cmake" in str(cmd[-1]):
+            host.compiles += 1
+            _cpack_made(out, arch)
+            (out / "bennu.deb").write_text(f"build {host.compiles}")
+        return real(cmd, **kw)
+
+    host.run = run
+    return host
+
+
+def _wipe(out):
+    """What a sync does to the last build."""
+    for f in out.iterdir():
+        f.unlink()
+
+
+@pytest.mark.parametrize("arm64", [False, True])
+def test_bennu_deb_of_a_commit_is_compiled_once(tmp_path, monkeypatch, arm64):
+    monkeypatch.delenv("BURGER_BENNU_REPO", raising=False)
+    host, out = _deb_host(tmp_path), tmp_path / "out"
+
+    def build(sha, **kw):
+        man = {"bennu": {"sha": sha}}
+        bennu.build_bennu(host, tmp_path / "wt", out, man, ["deb"], [], **{"arm64": arm64} | kw)
+        return man["bennu"]
+
+    first = build("a" * 40)
+    _wipe(out)
+    assert build("a" * 40) == first  # the manifest facts come from the cached files too
+    assert host.compiles == 1 and (out / "bennu.deb").read_text() == "build 1"
+    build("b" * 40)
+    assert host.compiles == 2 and (out / "bennu.deb").read_text() == "build 2"
+    build("a" * 40, arm64=not arm64)  # the other architecture is another deb
+    assert host.compiles == 3
+    monkeypatch.setattr(bennu, "_RELABEL", " && true")  # and so is another repack
+    build("a" * 40)
+    assert host.compiles == 4
+    assert not [p for p in (host.s.work / "cache").iterdir() if not p.name.startswith("bennu-")]
+
+
+def test_bennu_deb_of_an_edited_tree_is_not_cached(tmp_path, monkeypatch):
+    monkeypatch.delenv("BURGER_BENNU_REPO", raising=False)
+    host = _deb_host(tmp_path, dirty=" M CMakeLists.txt\n")
+    for _ in range(2):
+        man = {"bennu": {"sha": "a" * 40}}
+        bennu.build_bennu(host, tmp_path / "wt", tmp_path / "out", man, ["deb"], [])
+    assert host.compiles == 2 and not (host.s.work / "cache").exists()
+
+
+def test_two_boards_that_cache_one_commit_keep_one_deb(tmp_path):
+    out, cached = tmp_path / "out", tmp_path / "cache" / "bennu-x"
+    out.mkdir()
+    for text in ("one", "two"):
+        (out / "bennu.deb").write_text(text)
+        bennu._cache_deb(cached, out, ["bennu.deb"])
+    assert (cached / "bennu.deb").read_text() == "one"
+    assert [p.name for p in cached.parent.iterdir()] == ["bennu-x"]
+
+
+def test_a_link_from_the_bennu_build_is_refused(tmp_path, monkeypatch):
+    monkeypatch.delenv("BURGER_BENNU_REPO", raising=False)
+    host, out = _deb_host(tmp_path), tmp_path / "out"
+    secret = tmp_path / "secret"
+    secret.write_text("key")
+    real = host.run
+
+    def run(cmd, **kw):
+        res = real(cmd, **kw)
+        if "cmake" in str(cmd[-1]):
+            (out / "bennu.deb").unlink()
+            (out / "bennu.deb").symlink_to(secret)
+        return res
+
+    host.run = run
+    man = {"bennu": {"sha": "a" * 40}}
+    with pytest.raises(BurgerError, match=r"a link, not a file: bennu\.deb"):
+        bennu.build_bennu(host, tmp_path / "wt", out, man, ["deb"], [])
+    assert not (host.s.work / "cache").exists()
+
+
+def test_a_cached_deb_is_not_written_through_a_link(tmp_path, monkeypatch):
+    monkeypatch.delenv("BURGER_BENNU_REPO", raising=False)
+    host, out, victim = _deb_host(tmp_path), tmp_path / "out", tmp_path / "victim"
+    victim.write_text("mine")
+    for _ in range(2):
+        bennu.build_bennu(host, tmp_path / "wt", out, {"bennu": {"sha": "a" * 40}}, ["deb"], [])
+        (out / "bennu.deb").unlink()
+        (out / "bennu.deb").symlink_to(victim)
+    bennu.build_bennu(host, tmp_path / "wt", out, {"bennu": {"sha": "a" * 40}}, ["deb"], [])
+    assert host.compiles == 1 and victim.read_text() == "mine"
+    assert (out / "bennu.deb").read_text() == "build 1"
+
+
+def test_a_deb_built_while_the_image_tag_moved_is_not_cached(tmp_path, monkeypatch):
+    monkeypatch.delenv("BURGER_BENNU_REPO", raising=False)
+    host = _deb_host(tmp_path)
+    real, ids = host.run, iter(["sha256:a", "sha256:b", "sha256:b", "sha256:b"])
+
+    def run(cmd, **kw):
+        if "{{.Id}}" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, next(ids) + "\n", "")
+        return real(cmd, **kw)
+
+    host.run = run
+    for _ in range(3):  # moved, then built and kept, then reused
+        man = {"bennu": {"sha": "a" * 40}}
+        bennu.build_bennu(host, tmp_path / "wt", tmp_path / "out", man, ["deb"], [])
+    assert host.compiles == 2
+
+
+def test_a_link_anywhere_in_the_build_output_is_refused(tmp_path):
+    (tmp_path / "wheels").mkdir()
+    (tmp_path / "wheels" / "x.whl").symlink_to("/etc/passwd")
+    with pytest.raises(BurgerError, match=r"wheels/x\.whl"):
+        bennu._refuse_links(tmp_path)
