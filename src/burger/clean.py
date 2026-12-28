@@ -15,7 +15,7 @@ from burger.site import BUILT_LABEL
 # this long goes.
 CACHE_HOURS = 168
 # The tags burger builds per commit or per site file. A tag of any other shape is not
-# burger's to remove, and burger-bennu-build:22.04 is a fixed tag the next build reuses.
+# burger's to remove, and a burger-bennu-build tag is fixed: the board's next build reuses it.
 _SWAP = re.compile(
     r"burger/(?P<name>minimega|minimega-base|phenix):(?P<sha>[0-9a-f]{12})(-[0-9a-f]+|-stock)?"
 )

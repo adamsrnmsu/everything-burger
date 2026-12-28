@@ -87,7 +87,7 @@ def test_never_touches_images_burger_did_not_build(settings):
             f"otherburger/minimega:{OLD}",
             f"burger-sitex/ubuntu_22.04:{OLD}",
             "burger-bennu-build:22.04",  # fixed tags: the next build reuses them
-            "burger-bennu-build:22.04-arm64",
+            "burger-bennu-build:22.04-arm64-robust-0a1b2c3d",
             "bennu-verify:22.04-lint",
             "golang:1.24",
         ],

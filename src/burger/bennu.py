@@ -113,7 +113,6 @@ def _build_pybennu(host, wt: Path, out: Path, man: dict, pip: list[str], plat, i
 
 
 def _build_extra_wheels(host, out: Path, man: dict, pip: list[str], plat, image, pip_env):
-    shutil.rmtree(out / "wheels", ignore_errors=True)
     script = (
         f"pip3 wheel -q --no-deps -w /out/wheels {shlex.join(pip)} && "
         f"chown -R {os.getuid()}:{os.getgid()} /out/wheels"
@@ -165,11 +164,6 @@ def _cache_deb(cached: Path, out: Path, names: list[str]) -> None:
         shutil.rmtree(tmp)
 
 
-def _image_id(host, tag: str) -> str:
-    cmd = ["docker", "image", "inspect", "-f", "{{.Id}}", tag]
-    return host.run(cmd, check=False, capture=True).stdout.strip()
-
-
 def _refuse_links(out: Path) -> None:
     """The containers run the PR's own build: a link one left in out/ would name a file of this
     host."""
@@ -189,7 +183,6 @@ def _build_deb(host, wt: Path, out: Path, repo: Path, arm64: bool, plat, image, 
     cached = _deb_cache(host, wt, sha, arm64)
     if cached and cached.is_dir():
         for n in names:
-            (out / n).unlink(missing_ok=True)  # never write through a link left there
             shutil.copy(cached / n, out / n)
         logger.info("bennu.deb of {} reused from {}", sha[:10], cached)
         return
@@ -200,12 +193,9 @@ def _build_deb(host, wt: Path, out: Path, repo: Path, arm64: bool, plat, image, 
         + f"{_RELABEL if arm64 else ''} && chown {os.getuid()}:{os.getgid()} /out/bennu.deb"
     )
     mounts = [f"{repo}:{repo}:ro", f"{wt.resolve()}:{wt.resolve()}:ro", f"{out}:/out"]
-    built_in = _image_id(host, image) if cached else None
     _docker_run(host, plat, mounts, image, "bash", "-ec", script)
     _refuse_links(out)
-    # Boards share the tag: when another board's build moved it meanwhile, this deb may come from
-    # that board's image. It serves this run, as before, but not the next ones.
-    if cached and _image_id(host, image) == built_in:
+    if cached:
         _cache_deb(cached, out, names)
 
 
@@ -219,6 +209,15 @@ def _record_arm64_deb(out: Path, man: dict) -> None:
     )
 
 
+def _keep(built: Path, out: Path) -> None:
+    """Move what the containers built into out/. A rename replaces a link, never follows it."""
+    _refuse_links(built)
+    for p in built.iterdir():
+        if p.is_dir():
+            shutil.rmtree(out / p.name, ignore_errors=True)
+        p.replace(out / p.name)
+
+
 def build_bennu(
     host,
     wt: Path,
@@ -230,24 +229,37 @@ def build_bennu(
     pip_env: dict[str, str] | None = None,
 ) -> None:
     """Build the round's bennu deb (and wheel) in the bennu test image. On an arm64 route the
-    image and every container run are linux/arm64, so the deb is compiled natively."""
-    repo = Path(os.environ.get("BURGER_BENNU_REPO", host.s.work / "repos" / "bennu")).resolve()
+    image and every container run are linux/arm64, so the deb is compiled natively.
+
+    The image and the containers run the PR's own code, so they get an empty folder as /out, and
+    only a finished build without links reaches out/."""
     platform = "linux/arm64" if arm64 else None
     plat = ["--platform", platform] if platform else []
-    image = "burger-bennu-build:22.04" + ("-arm64" if arm64 else "")
+    # A tag of this build's own: with a shared one, another board's build could move it between
+    # two of the runs below, and a deb from that board's image would be kept for this commit.
+    where = hashlib.sha256(str(out.resolve()).encode()).hexdigest()[:8]
+    arch = "-arm64" if arm64 else ""
+    image = f"burger-bennu-build:22.04{arch}-{out.parent.name}-{where}"
     build_dockerfile(host, wt / "docker" / "test", image, platform)
-    if "pybennu" in install:
-        _build_pybennu(host, wt, out, man, pip, plat, image, pip_env)
-        _refuse_links(out)
-    if "deb" not in install:
-        return
-    _build_deb(host, wt, out, repo, arm64, plat, image, man["bennu"].get("sha"))
-    if arm64:
-        _record_arm64_deb(out, man)
-    dpkg = ("dpkg-deb", "-f", "/out/bennu.deb", "Version")
-    version = _docker_run(host, plat, [f"{out}:/out"], image, *dpkg, capture=True).stdout.strip()
-    man["bennu"]["deb_version"] = version
-    logger.info(f"bennu.deb {version}")
+    # A failed run can leave files of root: those stay, in a folder that no build reads.
+    with tempfile.TemporaryDirectory(
+        prefix="bennu-build-", dir=out.parent, ignore_cleanup_errors=True
+    ) as tmp:
+        built = Path(tmp)
+        if "pybennu" in install:
+            _build_pybennu(host, wt, built, man, pip, plat, image, pip_env)
+            _refuse_links(built)
+        if "deb" in install:
+            repo = Path(os.environ.get("BURGER_BENNU_REPO", host.s.work / "repos" / "bennu"))
+            sha = man["bennu"].get("sha")
+            _build_deb(host, wt, built, repo.resolve(), arm64, plat, image, sha)
+            if arm64:
+                _record_arm64_deb(built, man)
+            dpkg = ("dpkg-deb", "-f", "/out/bennu.deb", "Version")
+            ver = _docker_run(host, plat, [f"{built}:/out:ro"], image, *dpkg, capture=True)
+            man["bennu"]["deb_version"] = ver.stdout.strip()
+            logger.info(f"bennu.deb {man['bennu']['deb_version']}")
+        _keep(built, out)
 
 
 def bennu_check(host, wt: Path) -> None:

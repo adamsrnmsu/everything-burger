@@ -1,5 +1,6 @@
 import dataclasses
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -185,35 +186,62 @@ def _host(tmp_path, site=None, responses=None, cls=FakeHost):
     return cls(responses or {}, settings, site=site)
 
 
+def _made(cmd):
+    """The folder a container run mounts as /out."""
+    return next(Path(a[: -len(":/out")]) for a in cmd if a.endswith(":/out"))
+
+
+def _builds(host, make):
+    """Run `make(folder, script)` for each container that can write /out, as its command."""
+    real = host.run
+
+    def run(cmd, **kw):
+        cmd = [str(c) for c in cmd]
+        res = real(cmd, **kw)
+        if cmd[:2] == ["docker", "run"] and any(a.endswith(":/out") for a in cmd):
+            make(_made(cmd), cmd[-1])
+        return res
+
+    host.run = run
+    return host
+
+
+def _wheel(out, script):
+    if "uv build" in script:
+        (out / "pybennu-6.0.0-py3-none-any.whl").write_text("")
+
+
 def test_no_site_commands_unchanged(tmp_path, monkeypatch):
     """Without a site file, build_bennu and bennu_check issue exactly today's commands."""
     monkeypatch.delenv("BURGER_BENNU_REPO", raising=False)
     out = tmp_path / "out"
-    (out / "wheels").mkdir(parents=True)
-    (out / "pybennu-6.0.0-py3-none-any.whl").write_text("")
+    out.mkdir()
     version = subprocess.CompletedProcess([], 0, "6.0.1\n", "")
-    host = _host(tmp_path, responses={"docker run --rm -v": version})
+    host = _builds(_host(tmp_path, responses={"docker run --rm -v": version}), _wheel)
     wt = tmp_path / "wt"
     bennu.build_bennu(host, wt, out, {"bennu": {}}, ["deb", "pybennu"], ["loguru>=0.7,<1"])
     bennu.bennu_check(host, wt)
     T, R, W = str(tmp_path), str(tmp_path.resolve()), str((tmp_path / "work").resolve())
     uid = f"{os.getuid()}:{os.getgid()}"
-    img = "burger-bennu-build:22.04"
+    img = host.calls[0][host.calls[0].index("-t") + 1]
+    assert re.fullmatch(rf"burger-bennu-build:22\.04-{tmp_path.name}-[0-9a-f]{{8}}", img)
+    B = str(_made(host.calls[1]))
+    assert Path(B).parent == tmp_path and not Path(B).exists()  # beside out/, gone afterwards
     assert host.calls == [
         ["docker", "build", "--label", "burger.built=1", "-t", img, f"{T}/wt/docker/test"],
-        ["docker", "run", "--rm", "-v", f"{R}/wt:{R}/wt:ro", "-v", f"{T}/out:/out", img,
+        ["docker", "run", "--rm", "-v", f"{R}/wt:{R}/wt:ro", "-v", f"{B}:/out", img,
          "bash", "-ec",
          f"cp -r {R}/wt/src/pybennu /tmp/pyb && pip3 install -q uv && uv build -q --wheel "
          f"-o /tmp/w /tmp/pyb && cp /tmp/w/pybennu-*.whl /out/ && chown {uid} /out/pybennu-*.whl"],
-        ["docker", "run", "--rm", "-v", f"{T}/out:/out", img, "bash", "-ec",
+        ["docker", "run", "--rm", "-v", f"{B}:/out", img, "bash", "-ec",
          f"pip3 wheel -q --no-deps -w /out/wheels 'loguru>=0.7,<1' && chown -R {uid} /out/wheels"],
         ["docker", "run", "--rm", "-v", f"{W}/repos/bennu:{W}/repos/bennu:ro",
-         "-v", f"{R}/wt:{R}/wt:ro", "-v", f"{T}/out:/out", img, "bash", "-ec",
+         "-v", f"{R}/wt:{R}/wt:ro", "-v", f"{B}:/out", img, "bash", "-ec",
          "git config --global --add safe.directory '*' && mkdir -p /tmp/b && cd /tmp/b && "
          f"cmake -DBUILD_TESTS=OFF {R}/wt >/dev/null && "
          f'make -j"$(nproc)" package >/dev/null && cp bennu-*.deb /out/bennu.deb && '
          f"chown {uid} /out/bennu.deb"],
-        ["docker", "run", "--rm", "-v", f"{T}/out:/out", img, "dpkg-deb", "-f",
+        ["docker", "run", "--rm", "-v", f"{B}:/out:ro", img, "dpkg-deb", "-f",
          "/out/bennu.deb", "Version"],
         ["bash", f"{T}/wt/docker/test/run.sh", "-s", T + "/wt", "build", "smoke", "ctest",
          "pytest", "gotest"],
@@ -232,16 +260,17 @@ def _cpack_made(out, arch, name="bennu-6.0.1-g1_arm64.deb"):
 def test_build_bennu_arm64_builds_natively_and_relabels_only_when_needed(tmp_path, monkeypatch):
     monkeypatch.delenv("BURGER_BENNU_REPO", raising=False)
     version = subprocess.CompletedProcess([], 0, "6.0.1\n", "")
-    host = _host(tmp_path, responses={"docker run": version})
     out = tmp_path / "out"
-    _cpack_made(out, "amd64", "bennu-6.0.1-g1_amd64.deb")  # a head without #78
+    out.mkdir()
+    host = _host(tmp_path, responses={"docker run": version})
+    _builds(host, lambda o, _: _cpack_made(o, "amd64", "bennu-6.0.1-g1_amd64.deb"))  # before #78
     man = {"bennu": {}}
     bennu.build_bennu(host, tmp_path / "wt", out, man, ["deb"], [], arm64=True)
     assert man["bennu"]["relabel_needed"] is True and man["bennu"]["deb_arch"] == "amd64"
     assert man["bennu"]["deb_file"].endswith("_amd64.deb")
     build, make, ver = host.calls
     assert build[:4] == ["docker", "build", "--platform", "linux/arm64"]
-    assert build[build.index("-t") + 1] == "burger-bennu-build:22.04-arm64"
+    assert build[build.index("-t") + 1].startswith("burger-bennu-build:22.04-arm64-")
     for run in (make, ver):  # every container, the version probe too, is arm64
         assert run[:4] == ["docker", "run", "--platform", "linux/arm64"]
     script = make[-1]
@@ -252,8 +281,9 @@ def test_build_bennu_arm64_builds_natively_and_relabels_only_when_needed(tmp_pat
     assert 'fix="/^Depends:/d"' in script and "s/^Architecture:.*/Architecture: $arch/" in script
     assert script.endswith(f"chown {os.getuid()}:{os.getgid()} /out/bennu.deb")
     # a head with #78: cpack already wrote arm64, the manifest says no relabel was needed
-    _cpack_made(out, "arm64")
     native = {"bennu": {}}
+    host = _host(tmp_path, responses={"docker run": version})
+    _builds(host, lambda o, _: _cpack_made(o, "arm64"))
     bennu.build_bennu(host, tmp_path / "wt", out, native, ["deb"], [], arm64=True)
     assert native["bennu"] | {"deb_version": "x"} == {
         "deb_file": "bennu-6.0.1-g1_arm64.deb",
@@ -274,23 +304,23 @@ def test_build_bennu_extra_wheels_start_from_an_empty_dir(tmp_path, monkeypatch,
     monkeypatch.delenv("BURGER_BENNU_REPO", raising=False)
     out = tmp_path / "out"
     out.mkdir()
-    (out / "pybennu-6.0.0-py3-none-any.whl").write_text("")
     if stale:
+        (out / "pybennu-5.0.0-py3-none-any.whl").write_text("")
         (out / "wheels").mkdir()
         (out / "wheels" / "old-1-py3-none-any.whl").write_text("")
-    host = _host(tmp_path)
-    real = host.run
 
-    def run(cmd, **kw):
-        if "pip3 wheel" in str(cmd[-1]):
-            (out / "wheels").mkdir(exist_ok=True)
-            (out / "wheels" / "loguru-0.7-py3-none-any.whl").write_text("")
-        return real(cmd, **kw)
+    def make(o, script):
+        _wheel(o, script)
+        if "pip3 wheel" in script:
+            (o / "wheels").mkdir()
+            (o / "wheels" / "loguru-0.7-py3-none-any.whl").write_text("")
 
-    host.run = run
     man = {"bennu": {}}
+    host = _builds(_host(tmp_path), make)
     bennu.build_bennu(host, tmp_path / "wt", out, man, ["pybennu"], ["loguru"])
+    assert man["bennu"]["wheel"] == "pybennu-6.0.0-py3-none-any.whl"
     assert man["bennu"]["wheels"] == ["loguru-0.7-py3-none-any.whl"]
+    assert [p.name for p in (out / "wheels").iterdir()] == man["bennu"]["wheels"]
 
 
 def test_site_image_reuse_and_rebuild(tmp_path):
@@ -591,22 +621,20 @@ def test_build_bennu_reads_the_deb_version_from_the_captured_output(tmp_path, mo
 
 
 def _deb_host(tmp_path, dirty="", arch="arm64"):
-    """A host whose container run leaves a deb that names its own build in out/."""
+    """A host whose container run leaves a deb that names its own build in /out."""
+    (tmp_path / "out").mkdir(exist_ok=True)
     host = _host(tmp_path, responses={
         f"git -C {tmp_path / 'wt'} status": subprocess.CompletedProcess([], 0, dirty, ""),
     })  # fmt: skip
-    real, out = host.run, tmp_path / "out"
     host.compiles = 0
 
-    def run(cmd, **kw):
-        if "cmake" in str(cmd[-1]):
+    def make(o, script):
+        if "cmake" in script:
             host.compiles += 1
-            _cpack_made(out, arch)
-            (out / "bennu.deb").write_text(f"build {host.compiles}")
-        return real(cmd, **kw)
+            _cpack_made(o, arch)
+            (o / "bennu.deb").write_text(f"build {host.compiles}")
 
-    host.run = run
-    return host
+    return _builds(host, make)
 
 
 def _wipe(out):
@@ -658,25 +686,37 @@ def test_two_boards_that_cache_one_commit_keep_one_deb(tmp_path):
     assert [p.name for p in cached.parent.iterdir()] == ["bennu-x"]
 
 
-def test_a_link_from_the_bennu_build_is_refused(tmp_path, monkeypatch):
+def test_a_link_from_the_bennu_build_reaches_neither_out_nor_the_cache(tmp_path, monkeypatch):
     monkeypatch.delenv("BURGER_BENNU_REPO", raising=False)
-    host, out = _deb_host(tmp_path), tmp_path / "out"
-    secret = tmp_path / "secret"
-    secret.write_text("key")
-    real = host.run
+    out, victim = tmp_path / "out", tmp_path / "victim"
+    victim.write_text("mine")
 
-    def run(cmd, **kw):
-        res = real(cmd, **kw)
-        if "cmake" in str(cmd[-1]):
-            (out / "bennu.deb").unlink()
-            (out / "bennu.deb").symlink_to(secret)
-        return res
+    def plant(o, script):
+        if "cmake" in script:
+            (o / "bennu.deb").unlink()
+            (o / "bennu.deb").symlink_to(victim)
+            (o / "00-burger-bennu.sh").symlink_to(victim)  # burger writes this one itself, later
 
-    host.run = run
-    man = {"bennu": {"sha": "a" * 40}}
-    with pytest.raises(BurgerError, match=r"a link, not a file: bennu\.deb"):
-        bennu.build_bennu(host, tmp_path / "wt", out, man, ["deb"], [])
-    assert not (host.s.work / "cache").exists()
+    host = _builds(_deb_host(tmp_path), plant)
+    with pytest.raises(BurgerError, match=r"a link, not a file: .*bennu\.deb"):
+        bennu.build_bennu(host, tmp_path / "wt", out, {"bennu": {"sha": "a" * 40}}, ["deb"], [])
+    assert list(out.iterdir()) == [] and not (host.s.work / "cache").exists()
+    assert not list(tmp_path.glob("bennu-build-*")) and victim.read_text() == "mine"
+
+
+def test_a_failed_bennu_build_leaves_nothing_in_out(tmp_path, monkeypatch):
+    monkeypatch.delenv("BURGER_BENNU_REPO", raising=False)
+    out = tmp_path / "out"
+
+    def fail(o, script):
+        if "cmake" in script:
+            (o / "00-burger-bennu.sh").symlink_to("/etc/passwd")
+            raise BurgerError("command failed (2)")
+
+    host = _builds(_deb_host(tmp_path), fail)
+    with pytest.raises(BurgerError, match="command failed"):
+        bennu.build_bennu(host, tmp_path / "wt", out, {"bennu": {}}, ["deb"], [])
+    assert list(out.iterdir()) == [] and not list(tmp_path.glob("bennu-build-*"))
 
 
 def test_a_cached_deb_is_not_written_through_a_link(tmp_path, monkeypatch):
@@ -692,21 +732,18 @@ def test_a_cached_deb_is_not_written_through_a_link(tmp_path, monkeypatch):
     assert (out / "bennu.deb").read_text() == "build 1"
 
 
-def test_a_deb_built_while_the_image_tag_moved_is_not_cached(tmp_path, monkeypatch):
+def test_each_checkout_and_board_has_its_own_bennu_build_image(tmp_path, monkeypatch):
     monkeypatch.delenv("BURGER_BENNU_REPO", raising=False)
-    host = _deb_host(tmp_path)
-    real, ids = host.run, iter(["sha256:a", "sha256:b", "sha256:b", "sha256:b"])
-
-    def run(cmd, **kw):
-        if "{{.Id}}" in cmd:
-            return subprocess.CompletedProcess(cmd, 0, next(ids) + "\n", "")
-        return real(cmd, **kw)
-
-    host.run = run
-    for _ in range(3):  # moved, then built and kept, then reused
-        man = {"bennu": {"sha": "a" * 40}}
-        bennu.build_bennu(host, tmp_path / "wt", tmp_path / "out", man, ["deb"], [])
-    assert host.compiles == 2
+    tags = []
+    for board in ("one/robust", "one/arm64", "two/robust", "two/robust"):
+        out = tmp_path / board / "out"
+        out.mkdir(parents=True, exist_ok=True)
+        host = _host(tmp_path)
+        bennu.build_bennu(host, tmp_path / "wt", out, {"bennu": {}}, ["deb"], [])
+        build, *runs = host.calls
+        tags.append(build[build.index("-t") + 1])
+        assert runs and all(tags[-1] in c for c in runs)
+    assert len(set(tags)) == 3 and tags[2] == tags[3]
 
 
 def test_a_link_anywhere_in_the_build_output_is_refused(tmp_path):
