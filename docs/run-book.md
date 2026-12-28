@@ -173,7 +173,7 @@ Removed:
 - `burger/minimega`, `burger/minimega-base` and `burger/phenix` images of a commit that is
   not the last one synced on any switchboard, and `burger-site/*` images of an older site file.
 - Untagged images with the label `burger.built`, which burger puts on every image it builds
-  (a rebuild of `burger-bennu-build:22.04` can leave one). Untagged images from before that
+  (a rebuild of a `burger-bennu-build:22.04-*` image can leave one). Untagged images from before that
   label are not recognised; `docker image prune` removes those, of every project.
 - Build cache that no build has used for 7 days (168 h). **This cache is shared by every
   project on the host**: nothing breaks, but another project's next build redoes the steps
@@ -182,7 +182,8 @@ Removed:
 Kept: any image a container uses, running or stopped; the images of the commits in
 `work/*/manifest.json`, so a board can `install` again without a rebuild (delete
 `work/<switchboard>` of a board you are done with to let its images go); the fixed tags
-`burger-bennu-build:22.04*` and `bennu-verify:22.04-lint`; and everything burger did not
+`burger-bennu-build:22.04*` (one for each switchboard that builds bennu) and
+`bennu-verify:22.04-lint`; and everything burger did not
 build, such as `phenix:arm64`, `minimega:arm64` and `minimega:arm64-kvm`. Nothing is
 removed by force. If a manifest cannot be read, nothing is removed.
 
