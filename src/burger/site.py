@@ -269,6 +269,10 @@ def _context(host, name: str, source: Path | None = None) -> Path:
     return ctx
 
 
+def image_exists(host, tag: str) -> bool:
+    return host.run(["docker", "image", "inspect", tag], check=False, capture=True).returncode == 0
+
+
 def site_image(host, image: str) -> str:
     """The image to run: `image` itself without a site, else its site-layer image,
     built only when that tag (which hashes the site file and CAs) is not there yet."""
@@ -276,7 +280,7 @@ def site_image(host, image: str) -> str:
     if site is None:
         return image
     tag = f"burger-site/{re.sub(r'[/:]', '_', image)}:{site.tag()}"
-    if host.run(["docker", "image", "inspect", tag], check=False, capture=True).returncode:
+    if not image_exists(host, tag):
         ctx = _context(host, tag.split("/", 1)[1].replace(":", "-"))
         (ctx / "Dockerfile").write_text(f"FROM {site.image_name(image)}\n{site.layer()}\n")
         host.run(["docker", "build", *_build_args(site), *_LABEL, "-t", tag, ctx])

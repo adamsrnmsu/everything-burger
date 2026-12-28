@@ -7,7 +7,7 @@ import subprocess
 import pytest
 import yaml
 
-from burger import cli, experiment, phenix, update
+from burger import cli, experiment, phenix, swap
 from burger.config import BurgerError
 from burger.switchboard import load_switchboard, resolve
 from burger.vcs import sync
@@ -39,7 +39,7 @@ def labels(settings, sha=None, image=None, work=None):
     """The phenix container's labels: stock, or swapped by burger to `sha`."""
     files = "/srv/phenix/a.yml"
     if sha:
-        files += f",{work or settings.work}/{update.OVERRIDES[1]}"
+        files += f",{work or settings.work}/{swap.OVERRIDES[1]}"
     return done(
         json.dumps(
             {
@@ -47,7 +47,11 @@ def labels(settings, sha=None, image=None, work=None):
                 "com.docker.compose.project.config_files": files,
                 "com.docker.compose.service": "phenix",
                 "com.docker.compose.project": "stack",
-                **({phenix.LABEL: sha, phenix.IMAGE_LABEL: image or TAG} if sha else {}),
+                **(
+                    {phenix.SWAP.sha_label: sha, phenix.SWAP.image_label: image or TAG}
+                    if sha
+                    else {}
+                ),
             }
         )
     )
@@ -62,10 +66,10 @@ class PxHost(FakeHost):
         got = super().run(cmd, check, capture, **kw)
         line = " ".join(str(c) for c in cmd)
         if line.startswith("docker compose") and line.endswith(UP) and not self.sticky:
-            override = next((c for c in cmd if str(c).endswith(update.OVERRIDES[1])), None)
+            override = next((c for c in cmd if str(c).endswith(swap.OVERRIDES[1])), None)
             svc = yaml.safe_load(open(override))["services"]["phenix"] if override else None
             self.responses[INSPECT] = labels(
-                self.s, svc["labels"][phenix.LABEL] if svc else None, svc and svc["image"]
+                self.s, svc["labels"][phenix.SWAP.sha_label] if svc else None, svc and svc["image"]
             )
         return got
 
@@ -145,15 +149,15 @@ def test_build_image_reuses_an_existing_tag(settings, tmp_path):
 def test_ensure_recreates_phenix_with_its_own_override_and_labels(settings):
     host = px_host(settings)
     phenix.ensure(host, settings, SHA, TAG)
-    override = update.burger_override(settings, "phenix")
+    override = swap.burger_override(settings, "phenix")
     assert override == settings.work / "phenix" / "compose.override.yml"
-    assert override != update.burger_override(settings)  # minimega's file is not overwritten
+    assert override != swap.burger_override(settings)  # minimega's file is not overwritten
     assert yaml.safe_load(override.read_text()) == {
         "services": {
             "phenix": {
                 "image": TAG,
                 "pull_policy": "never",
-                "labels": {phenix.LABEL: SHA, phenix.IMAGE_LABEL: TAG},
+                "labels": {phenix.SWAP.sha_label: SHA, phenix.SWAP.image_label: TAG},
             }
         }
     }
@@ -221,13 +225,13 @@ def test_no_phenix_container_setting(settings):
 
 def test_compose_labels_drop_either_burger_override(settings):
     for service in ("minimega", "phenix"):
-        both = f"/srv/phenix/a.yml,{update.burger_override(settings, service)}"
+        both = f"/srv/phenix/a.yml,{swap.burger_override(settings, service)}"
         host = FakeHost(
             {INSPECT: done(json.dumps({**json.loads(labels(settings).stdout), **{
                 "com.docker.compose.project.config_files": both}}))},
             settings,
         )  # fmt: skip
-        assert update.compose_labels(host, "phenix")["files"] == ["/srv/phenix/a.yml"]
+        assert swap.compose_labels(host, "phenix")["files"] == ["/srv/phenix/a.yml"]
 
 
 # --- verify row ---
@@ -288,7 +292,7 @@ def test_install_swaps_phenix_first_then_the_apps_then_minimega(settings):
     host = px_host(settings)
     experiment.install(res(settings), settings, host)
     calls = joined(host)
-    phenix_up = calls.index(f"{BASE} -f {update.burger_override(settings, 'phenix')} {UP}")
+    phenix_up = calls.index(f"{BASE} -f {swap.burger_override(settings, 'phenix')} {UP}")
     pip = next(i for i, c in enumerate(calls) if "pip install" in c)
     minimega_up = next(
         i for i, c in enumerate(calls) if c.endswith("up -d --no-deps --force-recreate minimega")
@@ -312,7 +316,7 @@ def test_up_ensures_phenix_before_minimega(settings, monkeypatch):
     host = px_host(settings)
     experiment.up(res(settings), settings, host, 1)
     calls = joined(host)
-    phenix_up = calls.index(f"{BASE} -f {update.burger_override(settings, 'phenix')} {UP}")
+    phenix_up = calls.index(f"{BASE} -f {swap.burger_override(settings, 'phenix')} {UP}")
     assert phenix_up < next(
         i for i, c in enumerate(calls) if c.endswith("--force-recreate minimega")
     )
