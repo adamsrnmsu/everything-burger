@@ -14,6 +14,7 @@ REPOS = {
     "minimega": "https://github.com/sandia-minimega/minimega.git",
     "phenix": "https://github.com/sandialabs/sceptre-phenix.git",
 }
+STAGES = ("configure", "start", "stop", "cleanup")  # of a SCORCH run, in order
 # Components whose start polls until phēnix stops it.
 # ponytail: hand-kept list; add a type here when its PR says "background".
 POLLERS = {"hoststats"}

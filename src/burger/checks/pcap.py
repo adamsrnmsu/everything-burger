@@ -1,5 +1,5 @@
-"""Stdlib pcap/pcapng reader: counts IPv4 packets matching a TCP/UDP port or IP protocol,
-and IP fragments."""
+"""Stdlib pcap/pcapng reader, shared with the mm-capture probe. It counts IPv4 packets
+matching a TCP/UDP port or IP protocol, and IP fragments."""
 
 import socket
 import struct
@@ -15,18 +15,18 @@ _CLASSIC = {  # first four bytes read little-endian -> file byte order (micro an
     0xA1B23C4D: "<",
     0x4D3CB2A1: ">",
 }
-_SHB, _IDB, _EPB = 0x0A0D0D0A, 1, 6
+_IDB, _SPB, _EPB = 1, 3, 6  # pcapng blocks: interface, simple packet, enhanced packet
 _VLAN = (b"\x81\x00", b"\x88\xa8")
 
 
-def _records(data: bytes) -> Iterator[tuple[int, bytes]]:
+def records(data: bytes) -> Iterator[tuple[int, bytes]]:
     """(link type, packet bytes) per record; a truncated tail ends the iteration."""
     if data[:4] == b"\x0a\x0d\x0d\x0a":
         yield from _pcapng(data)
         return
     end = _CLASSIC.get(struct.unpack("<I", data[:4])[0]) if len(data) >= 24 else None
     if end is None:
-        raise BurgerError("not a pcap or pcapng file")
+        raise BurgerError(f"not a pcap or pcapng file (starts {data[:4].hex() or 'empty'})")
     link = struct.unpack(end + "I", data[20:24])[0] & 0x0FFFFFFF
     pos = 24
     while pos + 16 <= len(data):
@@ -53,6 +53,9 @@ def _pcapng(data: bytes) -> Iterator[tuple[int, bytes]]:
             iface, _, _, caplen = struct.unpack(end + "IIII", body[:16])
             if iface < len(links):
                 yield links[iface], body[20 : 20 + caplen]
+        elif btype == _SPB and links:  # original length, then the bytes; always interface 0
+            size = int.from_bytes(body[:4], "little" if end == "<" else "big")
+            yield links[0], body[4 : 4 + size]
         pos += blen
 
 
@@ -79,7 +82,7 @@ def _ipv4(link: int, pkt: bytes) -> bytes | None:
 
 
 def _ipv4_packets(path: Path) -> Iterator[bytes]:
-    for link, pkt in _records(Path(path).read_bytes()):
+    for link, pkt in records(Path(path).read_bytes()):
         if (ip := _ipv4(link, pkt)) is not None:
             yield ip
 

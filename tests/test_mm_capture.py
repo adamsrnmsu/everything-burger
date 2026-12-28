@@ -5,6 +5,7 @@ import subprocess
 from typing import ClassVar
 
 from burger import probes
+from burger.config import BurgerError
 from burger.probes import mm_capture
 from tests.conftest import res as resolved
 from tests.fakes import FakeHost, enforce, watch_loud
@@ -259,7 +260,7 @@ def test_parser_edges():
     import pytest
 
     plain = eth()
-    with pytest.raises(ValueError, match="starts empty"):
+    with pytest.raises(BurgerError, match="starts empty"):
         mm_capture.pcap_frames(b"")
     assert mm_capture.pcap_frames(classic([plain, b""])) == [plain, b""]  # empty last frame
     assert mm_capture.pcap_frames(pcapng([plain]) + block(3, b"")) == [plain, b""]

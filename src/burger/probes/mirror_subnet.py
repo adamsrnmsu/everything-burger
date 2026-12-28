@@ -69,7 +69,7 @@ def _subnets(exp: dict) -> set:
 
 def _ovs(host, s, *args) -> str:
     # ponytail: single-host rig, OVS in the minimega container; a cluster needs `mesh send`.
-    got = host.run(["docker", "exec", s.mm_ctr, "ovs-vsctl", *args], check=False, capture=True)
+    got = host.in_mm("ovs-vsctl", *args, check=False, capture=True)
     return got.stdout.strip() if not got.returncode else f"<{(got.stderr or '').strip()}>"
 
 

@@ -1,8 +1,8 @@
 import copy
 import shlex
 
-from burger.config import POLLERS, BurgerError
-from burger.items import STAGES, Item
+from burger.config import POLLERS, STAGES, BurgerError
+from burger.items import Item
 from burger.switchboard import Resolved
 
 
